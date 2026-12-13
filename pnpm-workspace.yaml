@@ -4,6 +4,7 @@ packages:
 allowBuilds:
   '@vscode/vsce-sign': false
 overrides:
+  '@vscode/vsce@4.0.0>minimatch': 11.0.12
   'qs@6.16.0': 6.16.1
   'ajv@8.18.0>fast-uri': 3.1.9
   typescript: 6.0.3
