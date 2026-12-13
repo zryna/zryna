@@ -24,11 +24,6 @@ fn node_executable() -> PathBuf {
 
 #[test]
 fn motion_examples_match_fixed_observations() {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("workspace root");
-    let node = node_executable();
     let cases: &[(&str, &[i32], i32)] = &[
         ("missingAddend", &[2, 4], 2),
         ("missingAddend", &[7, -3], -10),
@@ -63,9 +58,94 @@ fn motion_examples_match_fixed_observations() {
         ("sumMatches", &[2, 3, 4][..], json!({"type": "bool", "value": false})),
         ("sumMatches", &[1, i32::MAX, i32::MIN][..], json!({"type": "bool", "value": true})),
     ]);
-    let published: Value =
-        serde_json::from_str(include_str!("../../../examples/motion/cases.json"))
-            .expect("example data must be JSON");
+    check_targets(
+        "motion",
+        "examples/motion/main.zry",
+        include_str!("../../../examples/motion/cases.json"),
+        &json!({
+            "missingAddend": ["known", "total"],
+            "sumMatches": ["known", "candidate", "total"],
+            "halfCentimeters": ["initial", "acceleration", "seconds"],
+            "initialVelocity": ["targetHalfCm", "acceleration", "seconds"]
+        }),
+        &checks,
+    );
+}
+
+#[test]
+fn two_readings_recover_exact_parameters_and_predictions() {
+    let cases: &[(&str, &[i32], i32)] = &[
+        ("fitStatus", &[1, 3, 2, 7], 1),
+        ("fitStatus", &[0, 0, 4, 32], 2),
+        ("fitStatus", &[3, 12, 3, 12], 2),
+        ("fitStatus", &[0, 0, 0, 0], 2),
+        ("fitStatus", &[3, 12, 3, 13], 0),
+        ("fitStatus", &[0, 1, 2, 7], 0),
+        ("fitStatus", &[0, 0, 0, 1], 0),
+        ("fitStatus", &[1, 3, 21, 7], -1),
+        ("fitStatus", &[-1, 3, 2, 7], -1),
+        ("fitStatus", &[1, -3001, 2, 0], -1),
+        ("fitStatus", &[0, 1, 1, 3001], -1),
+        ("fitStatus", &[20, -3000, 1, 3000], 1),
+        ("velocityNumerator", &[1, 3, 2, 7], 5),
+        ("velocityDenominator", &[1, 3, 2, 7], 4),
+        ("accelerationNumerator", &[1, 3, 2, 7], 1),
+        ("accelerationDenominator", &[1, 3, 2, 7], 2),
+        ("positionNumerator", &[1, 3, 2, 7, 3], 6),
+        ("positionDenominator", &[1, 3, 2, 7, 3], 1),
+        ("positionNumerator", &[2, 7, 1, 3, 1], 3),
+        ("positionDenominator", &[2, 7, 1, 3, 1], 2),
+        ("velocityNumerator", &[1, -6, 3, -6], -4),
+        ("accelerationNumerator", &[1, -6, 3, -6], 2),
+        ("positionNumerator", &[1, -6, 3, -6, 2], -4),
+        ("velocityDenominator", &[1, 0, 2, 0], 1),
+        ("positionDenominator", &[1, 3, 2, 7, 0], 1),
+        ("accelerationDenominator", &[0, 0, 1, 3], 0),
+        ("velocityDenominator", &[1, 3, 1, 7], 0),
+        ("positionDenominator", &[1, 3, 2, 7, 21], 0),
+        ("positionNumerator", &[1, 3000, 2, -3000, 20], -825_000),
+        ("positionNumerator", &[20, -3000, 1, 3000, 12], 134_100),
+        ("positionDenominator", &[20, -3000, 1, 3000, 12], 19),
+        ("velocityNumerator", &[3, 4, 7, -2], 107),
+        ("velocityDenominator", &[3, 4, 7, -2], 84),
+        ("accelerationNumerator", &[3, 4, 7, -2], -17),
+        ("accelerationDenominator", &[3, 4, 7, -2], 42),
+        ("positionNumerator", &[3, 4, 7, -2, 9], -69),
+        ("positionDenominator", &[3, 4, 7, -2, 9], 14),
+        ("fitStatus", &[i32::MIN, 0, 0, 0], -1),
+        ("fitStatus", &[0, 0, 1, i32::MAX], -1),
+    ];
+    let checks: Vec<_> = cases
+        .iter()
+        .map(|&(name, args, value)| (name, args, json!({"type": "i32", "value": value})))
+        .collect();
+    let readings = ["t1", "h1", "t2", "h2"];
+    let prediction = ["t1", "h1", "t2", "h2", "seconds"];
+    check_targets(
+        "fit",
+        "examples/motion/fit.zry",
+        include_str!("../../../examples/motion/fit-cases.json"),
+        &json!({
+            "fitStatus": readings,
+            "velocityNumerator": readings,
+            "velocityDenominator": readings,
+            "accelerationNumerator": readings,
+            "accelerationDenominator": readings,
+            "positionNumerator": prediction,
+            "positionDenominator": prediction
+        }),
+        &checks,
+    );
+}
+
+fn check_targets(
+    prefix: &str,
+    source: &str,
+    document: &str,
+    parameters: &Value,
+    checks: &[(&str, &[i32], Value)],
+) {
+    let published: Value = serde_json::from_str(document).expect("example data must be JSON");
     let observations: Vec<_> = checks
         .iter()
         .map(|(name, args, value)| json!({"export": name, "args": args, "expected": value}))
@@ -73,26 +153,26 @@ fn motion_examples_match_fixed_observations() {
     assert_eq!(
         published,
         json!({
-            "source": "examples/motion/main.zry",
+            "source": source,
             "profile": "control-flow-v1",
             "argumentType": "i32",
-            "parameters": {
-                "missingAddend": ["known", "total"],
-                "sumMatches": ["known", "candidate", "total"],
-                "halfCentimeters": ["initial", "acceleration", "seconds"],
-                "initialVelocity": ["targetHalfCm", "acceleration", "seconds"]
-            },
+            "parameters": parameters,
             "cases": observations
         })
     );
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("workspace root");
+    let node = node_executable();
     let native = cfg!(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"));
     let selections: &[&str] = if native { &["all"] } else { &["javascript", "webassembly"] };
     for (index, (name, args, expected)) in checks.iter().enumerate() {
         for &selection in selections {
-            let stem = format!("motion_{}_{index}_{selection}", std::process::id());
+            let stem = format!("{prefix}_{}_{index}_{selection}", std::process::id());
             let output = Command::new(env!("CARGO_BIN_EXE_zryna"))
                 .current_dir(&root)
-                .args(["run", "examples/motion/main.zry", "--profile", "control-flow-v1"])
+                .args(["run", source, "--profile", "control-flow-v1"])
                 .args(["--target", selection, "--name", &stem, "--export", name])
                 .args(args.iter().map(|arg| format!("--arg=i32:{arg}")))
                 .args(["--json", "--node"])

@@ -111,3 +111,9 @@ returned answer. Never treat either as the integer zero.
 The integration test compares the data with independent expectations and exercises each
 call through the public CLI. The file belongs to this example and defines no compiler
 protocol or installed package requirement.
+
+## Find both the velocity and the acceleration
+
+What if the acceleration is also unknown? [Use two readings](FIT.md) to recover
+both values as reduced fractions and predict a third position. The example
+also checks whether the measurements conflict or leave multiple answers.
