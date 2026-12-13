@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { bytes, sha256 } from '../scripts/distribution/canonical.mjs';
 import { rustMaterials, validateRustMaterials } from '../scripts/distribution/rust-materials.mjs';
 import { securityRustMaterials, matchesSecurityRustInputs, securityNativeRecipe,
   SECURITY_NATIVE_RECIPE_SHA256 } from '../scripts/distribution/rust-security-materials.mjs';
@@ -26,11 +27,20 @@ function validate(value, files = entries(securityRustMaterials(value.target))) {
   return validateRustMaterials(files, value.target, value.receipt, '0.2.3', context(value));
 }
 
+test('patch recipe inherits the existing source policy without duplicating branch selectors', () => {
+  assert.deepEqual(securityNativeRecipe.sourceRefPolicy, {
+    inheritedFromSha256: NATIVE_RECIPE_SHA256,
+    policySha256: sha256(bytes(nativeRecipe.sourceRefPolicy)),
+  });
+  assert.equal(sha256(bytes(securityNativeRecipe)), SECURITY_NATIVE_RECIPE_SHA256);
+  assert.equal(securityNativeRecipe.productionAdmission, 'forbidden');
+});
+
 test('security candidate selects exact current target closures while legacy defaults remain historical', () => {
   for (const [index, target] of TARGETS.entries()) {
     const value = fixture(target), records = rustMaterials(target, context(value));
     assert.equal(records.length, [163, 170][index]);
-    assert.equal(records.find(record => record.name === 'wasmtime').version, '48.0.7');
+    assert.equal(records.find(record => record.name === 'wasmtime').version, '48.0.11');
     assert.equal(rustMaterials(target).find(record => record.name === 'wasmtime').version, '48.0.1');
     assert.deepEqual(records, securityRustMaterials(target));
     validate(value);
@@ -124,15 +134,15 @@ test('upstream notices bind a unique selected Wasmtime version even when metadat
   const record = records.find(item => item.files.some(file => file.origin.includes('raw.githubusercontent.com')));
   const file = record.files.find(item => item.origin.includes('raw.githubusercontent.com'));
   const pkg = version => ({ name: 'wasmtime', version, source: 'registry+https://github.com/rust-lang/crates.io-index', manifest_path: `/registry/wasmtime-${version}/Cargo.toml` });
-  const metadata = { packages: [pkg('48.0.1'), pkg('48.0.7')] };
-  assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.7');
-  for (const mutate of [value => value.packages.pop(), value => value.packages.push(pkg('48.0.7')),
+  const metadata = { packages: [pkg('48.0.1'), pkg('48.0.11')] };
+  assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.11');
+  for (const mutate of [value => value.packages.pop(), value => value.packages.push(pkg('48.0.11')),
     value => { value.packages[1].source = null; }]) {
     const bad = structuredClone(metadata); mutate(bad); assert.throws(() => rustNoticeOwner(record, file, records, bad));
-    assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.7');
+    assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.11');
   }
   const wasmtime = records.find(item => item.name === 'wasmtime');
-  assert.equal(rustNoticeOwner(wasmtime, wasmtime.files[0], records, metadata).version, '48.0.7');
+  assert.equal(rustNoticeOwner(wasmtime, wasmtime.files[0], records, metadata).version, '48.0.11');
   assert.throws(() => rustNoticeOwner(record, file, [...records, wasmtime], metadata));
   const oldRecords = rustMaterials(TARGETS[0]);
   const oldRecord = oldRecords.find(item => item.files.some(notice => notice.origin.includes('raw.githubusercontent.com')));

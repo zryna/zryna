@@ -10,7 +10,7 @@ import { validateCompilerCrateCache } from '../m6/compiler-release/material-cach
 
 const TARGET = 'x86_64-unknown-linux-gnu';
 const UPSTREAM = 'https://raw.githubusercontent.com/bytecodealliance/wasmtime/'
-  + 'c6846e13f64b07b7912d372db141397058b55f99/LICENSE';
+  + '7bac2c2775808aaec5d4aa5627a5e447b51102cf/LICENSE';
 const APPROVED = new Map(securityRustMaterials(TARGET).map(pin => [identity(pin), pin]));
 const recipe = readFileSync(new URL('../distribution/native-recipe-security-candidate-v1.json', import.meta.url));
 requireValue(sha256(recipe) === SECURITY_NATIVE_RECIPE_SHA256, 'lifecycle original security recipe identity');

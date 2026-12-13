@@ -10,6 +10,10 @@ export const NATIVE_RECIPE_SHA256 = 'fbc5eb291f8e878e07d3385f5a17c4f29d4bf1542c8
 const rawRecipe = readFileSync(new URL('./native-recipe-v2.json', import.meta.url));
 requireValue(sha256(rawRecipe) === NATIVE_RECIPE_SHA256, 'native recipe identity');
 export const nativeRecipe = parseCanonical(rawRecipe);
+// The source candidate inherits the pinned reference policy, independently of its changing crate set.
+requireValue(securityNativeRecipe.sourceRefPolicy.inheritedFromSha256 === NATIVE_RECIPE_SHA256
+  && securityNativeRecipe.sourceRefPolicy.policySha256 === sha256(bytes(nativeRecipe.sourceRefPolicy)),
+'native source policy inheritance');
 const materialRecords = nativeRecipe.rustMaterialRecords.map(pin => {
   const raw = readFileSync(new URL(pin.path, import.meta.url));
   requireValue(sha256(raw) === pin.sha256, 'native Rust supplier record identity');

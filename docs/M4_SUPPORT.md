@@ -1,7 +1,7 @@
 # Fixed public M4 support contract
 
 This page and `zryna support --json` project one checked registry. The registry SHA-256 is
-`b9487287652fb8f82925a84d55804998adf9570fa3c95f82782bf5a18dc34012`. The matrix defines six bounded modes on the two
+`080b7491dbb48c0b945a55b3538ab07035b1eaa4325b365a5dad4761adf8bbd0`. The matrix defines six bounded modes on the two
 exact hosted contracts below. It is a static contract, not authenticated execution or publication.
 Proof mappings and source limits are requirements; their presence does not show that tests ran.
 The complete canonical JSON below is the authority for every row, identity, limit and exclusion.
@@ -74,13 +74,13 @@ zryna.m4.support.v1:begin
 {
   "schema": "zryna.m4.support.v1",
   "authority": "static-contract",
-  "registrySha256": "b9487287652fb8f82925a84d55804998adf9570fa3c95f82782bf5a18dc34012",
+  "registrySha256": "080b7491dbb48c0b945a55b3538ab07035b1eaa4325b365a5dad4761adf8bbd0",
   "authenticatedEvidence": "not-evaluated",
   "toolchains": {
     "rust": "1.97.1",
     "node": "22.22.1",
     "pnpm": "11.18.0",
-    "wasmtime": "48.0.7",
+    "wasmtime": "48.0.11",
     "witParser": "0.258.0",
     "wasi": "0.2.12",
     "browser": "Chrome for Testing 153.0.8010.12",
@@ -3347,13 +3347,13 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "Cargo.lock",
-      "bytes": 52083,
-      "sha256": "a128e241fa1968308f2d5e2e828c94c29c413e718a7b96368e7a4032ac019751"
+      "bytes": 52112,
+      "sha256": "b06c18a56670651db61d61ce6968f0cdf5c959e65be11f894de353a46a0fd82d"
     },
     {
       "path": "Cargo.toml",
-      "bytes": 3384,
-      "sha256": "765ba86bff634ffa0dfebf662c9fc3be00585b0b053c6b6a3e9ec48368e2e568"
+      "bytes": 3389,
+      "sha256": "0f10942effe1bcc6d1a80648a1ea821853687fcc1fed7833ce979dcdac31bd98"
     },
     {
       "path": "LICENSE",
@@ -4902,13 +4902,13 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "pnpm-lock.yaml",
-      "bytes": 46161,
-      "sha256": "910ef6dc9de74ba1f59e1861e261fc07bf0f9a8ba63832b5d77390f188c5c973"
+      "bytes": 46644,
+      "sha256": "fcec0ee583b75f5a52e4a59715f659f8a1c0db9e028262296b102df1a2a30456"
     },
     {
       "path": "pnpm-workspace.yaml",
-      "bytes": 273,
-      "sha256": "53c61dac0b516f73c0953e9a7db0ed3885c0e5a7b14d91eb93d8c736f9fb57a0"
+      "bytes": 315,
+      "sha256": "ba037da0ca7620e9a1472e50b52367285ffca8ee1068798ba2b71a5e9089d97c"
     },
     {
       "path": "rust-toolchain.toml",
@@ -5132,8 +5132,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "scripts/distribution/materials-rust-security-candidate-v1.json",
-      "bytes": 129359,
-      "sha256": "434e0bcfea3aba59d6500d4eb4a0b9e5a77ac05657febaa07121b5366a837ff8"
+      "bytes": 129490,
+      "sha256": "5ffa97ebeb740d82a8088e9c7096815802f403675fb456cf3bc3d8640a306fe1"
     },
     {
       "path": "scripts/distribution/materials-rust-v1.json",
@@ -5152,8 +5152,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "scripts/distribution/native-recipe-security-candidate-v1.json",
-      "bytes": 1019,
-      "sha256": "bd94d51417811098caf0fda18add45070d12cf499cc8a13d3d9d895b24cd5b49"
+      "bytes": 875,
+      "sha256": "ec99484dea7184577f6d632a601a5653b52c3adba90b36022fbb1ee1aa38d8a9"
     },
     {
       "path": "scripts/distribution/node-materials.mjs",
@@ -5218,12 +5218,12 @@ zryna.m4.support.v1:begin
     {
       "path": "scripts/distribution/rust-security-binding-v1.json",
       "bytes": 991,
-      "sha256": "8f1f2fed9de28e3fa19fec830904ec0f6b4ac68f07eb34b5fd8f76c7796b5ce4"
+      "sha256": "748ca1bcae960298277821a249046ae804dc8ccc48f6528f178d435fe08de573"
     },
     {
       "path": "scripts/distribution/rust-security-materials.mjs",
       "bytes": 3869,
-      "sha256": "edd169844e5a71844d87160f60856452d08e5aae5d955f7a0904cd742b0bac61"
+      "sha256": "de87b4c896a1dafc757b0e0baf82e1b4e96b73f93fc7867b83473daefa4bf010"
     },
     {
       "path": "scripts/distribution/source-receipt.mjs",
@@ -8504,7 +8504,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "ubuntu-latest:observed-baseline-required",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         400
@@ -10705,7 +10705,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "windows-latest:observed-baseline-required",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         400
@@ -12906,7 +12906,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "ubuntu-24.04",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         400
@@ -15925,7 +15925,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "windows-2022",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         400
@@ -18944,7 +18944,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "ubuntu-latest:observed-baseline-required",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         401
@@ -20837,7 +20837,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "windows-latest:observed-baseline-required",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         401
@@ -22730,7 +22730,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "ubuntu-latest:observed-baseline-required",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         401
@@ -25027,7 +25027,7 @@ zryna.m4.support.v1:begin
         "architecture": "x64",
         "baseline": "windows-latest:observed-baseline-required",
         "portabilityClaim": "exact-hosted-baseline-only",
-        "consumer": "Wasmtime48.0.7"
+        "consumer": "Wasmtime48.0.11"
       },
       "ownerIssues": [
         401

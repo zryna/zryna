@@ -93,7 +93,7 @@ fn current_security_recipe_loads_its_complete_native_supplier_inventory() {
     assert_eq!(recipe["productionAdmission"], "forbidden");
     assert_eq!(materials["productionAdmission"], "forbidden");
     value.recipe.sha256 =
-        "bd94d51417811098caf0fda18add45070d12cf499cc8a13d3d9d895b24cd5b49".to_owned();
+        "ec99484dea7184577f6d632a601a5653b52c3adba90b36022fbb1ee1aa38d8a9".to_owned();
     value.files.retain(|file| !file.path.starts_with("licenses/rust/"));
     let selected = materials["targets"][&value.target.triple].as_array().expect("current target");
     assert_eq!(selected.len(), if cfg!(windows) { 170 } else { 163 });
