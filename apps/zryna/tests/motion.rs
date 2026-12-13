@@ -43,6 +43,10 @@ fn motion_examples_match_fixed_observations() {
         ("halfCentimeters", &[0, 0, 61], 48_001),
         ("initialVelocity", &[32, 1, 4], 2),
         ("initialVelocity", &[33, 1, 4], 101),
+        ("initialVelocity", &[24, 2, 6], -4),
+        ("initialVelocity", &[0, 0, 4], 0),
+        ("initialVelocity", &[i32::MIN, 0, 60], 101),
+        ("initialVelocity", &[0, 11, 0], 102),
         ("initialVelocity", &[-48_000, -10, 60], -100),
         ("initialVelocity", &[48_000, 10, 60], 100),
         ("initialVelocity", &[i32::MAX, 0, 60], 101),
@@ -57,7 +61,30 @@ fn motion_examples_match_fixed_observations() {
     checks.extend([
         ("sumMatches", &[2, 2, 4][..], json!({"type": "bool", "value": true})),
         ("sumMatches", &[2, 3, 4][..], json!({"type": "bool", "value": false})),
+        ("sumMatches", &[1, i32::MAX, i32::MIN][..], json!({"type": "bool", "value": true})),
     ]);
+    let published: Value =
+        serde_json::from_str(include_str!("../../../examples/motion/cases.json"))
+            .expect("example data must be JSON");
+    let observations: Vec<_> = checks
+        .iter()
+        .map(|(name, args, value)| json!({"export": name, "args": args, "expected": value}))
+        .collect();
+    assert_eq!(
+        published,
+        json!({
+            "source": "examples/motion/main.zry",
+            "profile": "control-flow-v1",
+            "argumentType": "i32",
+            "parameters": {
+                "missingAddend": ["known", "total"],
+                "sumMatches": ["known", "candidate", "total"],
+                "halfCentimeters": ["initial", "acceleration", "seconds"],
+                "initialVelocity": ["targetHalfCm", "acceleration", "seconds"]
+            },
+            "cases": observations
+        })
+    );
     let native = cfg!(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"));
     let selections: &[&str] = if native { &["all"] } else { &["javascript", "webassembly"] };
     for (index, (name, args, expected)) in checks.iter().enumerate() {
@@ -74,6 +101,8 @@ fn motion_examples_match_fixed_observations() {
                 .expect("run the example");
             assert!(output.status.success(), "{name}{args:?}: {output:?}");
             let response: Value = serde_json::from_slice(&output.stdout).expect("CLI response");
+            assert_eq!(response["ok"], true);
+            assert_eq!(response["diagnostics"], json!([]));
             let targets: &[&str] =
                 if native { &["javascript", "webassembly", "native"] } else { &[selection] };
             let results: Vec<_> = targets

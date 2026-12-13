@@ -1,0 +1,39 @@
+{
+  "source": "examples/motion/main.zry",
+  "profile": "control-flow-v1",
+  "argumentType": "i32",
+  "parameters": {
+    "missingAddend": ["known", "total"],
+    "sumMatches": ["known", "candidate", "total"],
+    "halfCentimeters": ["initial", "acceleration", "seconds"],
+    "initialVelocity": ["targetHalfCm", "acceleration", "seconds"]
+  },
+  "cases": [
+    {"export": "missingAddend", "args": [2, 4], "expected": {"type": "i32", "value": 2}},
+    {"export": "missingAddend", "args": [7, -3], "expected": {"type": "i32", "value": -10}},
+    {"export": "missingAddend", "args": [1, -2147483648], "expected": {"type": "i32", "value": 2147483647}},
+    {"export": "halfCentimeters", "args": [2, 1, 4], "expected": {"type": "i32", "value": 32}},
+    {"export": "halfCentimeters", "args": [0, -1, 1], "expected": {"type": "i32", "value": -1}},
+    {"export": "halfCentimeters", "args": [-3, 2, 0], "expected": {"type": "i32", "value": 0}},
+    {"export": "halfCentimeters", "args": [100, 10, 60], "expected": {"type": "i32", "value": 48000}},
+    {"export": "halfCentimeters", "args": [-100, -10, 60], "expected": {"type": "i32", "value": -48000}},
+    {"export": "halfCentimeters", "args": [101, 0, 1], "expected": {"type": "i32", "value": 48001}},
+    {"export": "halfCentimeters", "args": [0, -11, 1], "expected": {"type": "i32", "value": 48001}},
+    {"export": "halfCentimeters", "args": [0, 0, 61], "expected": {"type": "i32", "value": 48001}},
+    {"export": "initialVelocity", "args": [32, 1, 4], "expected": {"type": "i32", "value": 2}},
+    {"export": "initialVelocity", "args": [33, 1, 4], "expected": {"type": "i32", "value": 101}},
+    {"export": "initialVelocity", "args": [24, 2, 6], "expected": {"type": "i32", "value": -4}},
+    {"export": "initialVelocity", "args": [0, 0, 4], "expected": {"type": "i32", "value": 0}},
+    {"export": "initialVelocity", "args": [-2147483648, 0, 60], "expected": {"type": "i32", "value": 101}},
+    {"export": "initialVelocity", "args": [0, 11, 0], "expected": {"type": "i32", "value": 102}},
+    {"export": "initialVelocity", "args": [-48000, -10, 60], "expected": {"type": "i32", "value": -100}},
+    {"export": "initialVelocity", "args": [48000, 10, 60], "expected": {"type": "i32", "value": 100}},
+    {"export": "initialVelocity", "args": [2147483647, 0, 60], "expected": {"type": "i32", "value": 101}},
+    {"export": "initialVelocity", "args": [0, 0, -1], "expected": {"type": "i32", "value": 102}},
+    {"export": "initialVelocity", "args": [1, 0, 0], "expected": {"type": "i32", "value": 101}},
+    {"export": "initialVelocity", "args": [0, 0, 0], "expected": {"type": "i32", "value": 103}},
+    {"export": "sumMatches", "args": [2, 2, 4], "expected": {"type": "bool", "value": true}},
+    {"export": "sumMatches", "args": [2, 3, 4], "expected": {"type": "bool", "value": false}},
+    {"export": "sumMatches", "args": [1, 2147483647, -2147483648], "expected": {"type": "bool", "value": true}}
+  ]
+}

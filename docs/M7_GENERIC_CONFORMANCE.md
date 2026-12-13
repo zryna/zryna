@@ -37,9 +37,13 @@ evidence. Closure additionally requires corroborating both platform receipts, ca
 logs, Linux preflight and final required hosted checks, and comparing the tested merge tree
 with the current PR-head tree before merge.
 
-Finite local Linux suites have been exercised during integration; this page is not their
-revision-bound receipt. Hosted Windows acceptance for this candidate is **pending**. No
-all-platform pass, website publication, release or #416 closure is asserted here.
+The [#416 completion record](https://github.com/zryna/zryna/issues/416#issuecomment-6412967762)
+reports 11 Linux and 18 Windows packet executions for
+`71b4d669f151960515bff2a8ff1c7e7d7f6e27a0`. The
+[platform run](https://github.com/zryna/zryna/actions/runs/40289706200) and
+[integration](https://github.com/zryna/zryna/pull/572) refer to the same source tree,
+`f4908f76574c405b68be39a65ccb74ca36c3fefa`. This evidence applies to that tree only.
+It does not qualify a later revision, an installed profile or a release.
 
 ## Historical #415 specification evidence
 

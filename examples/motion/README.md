@@ -4,6 +4,7 @@ If one addend is 2 and the sum is 4, which number is missing? Now try the same q
 with motion. A cart starts at zero and reaches 16 cm after four seconds. Its acceleration
 is 1 cm/s². What was its starting velocity?
 
+[Try the examples in a browser](https://zryna.com/guides/motion/) or follow the steps below.
 [The program](main.zry) solves both problems using the existing [M2 scalar
 profile](../../spec/language/CONTROL_FLOW_MODULES_V1.md). Run these Bash commands from
 the compiler checkout after [setup](../../docs/GETTING_STARTED.md). Use Node.js 22.22.1
@@ -39,7 +40,7 @@ to get `false`. Both operations follow signed 32-bit wrapping rules. For example
 Assume constant acceleration and one-second intervals. Over an interval, the average
 velocity is halfway between its start and end velocities. Store position in **half
 centimeters** so each step adds the sum of the two velocities. That keeps odd
-accelerations exact without division. For a start at 2 cm/s and acceleration of 1 cm/s²:
+accelerations exact without division. Start at 2 cm/s with acceleration of 1 cm/s².
 
 | Second | End velocity (cm/s) | Position (half cm) | Position (cm) |
 | ---: | ---: | ---: | ---: |
@@ -86,3 +87,27 @@ velocities and never subtracts an arbitrary target from a position.
 These codes belong to this example only. A position can be negative, and a zero
 velocity is an ordinary solution. Run `cargo test --locked -p zryna --test motion`
 to check the fixed examples, signed limits, invalid inputs and zero-time cases.
+
+## Read the result from a program
+
+[The example data](cases.json) contains the exact source path, profile, parameter order
+and 26 typed observations. Each `args` array contains signed `i32` values. Use the
+argument order for that export and keep the result type when comparing answers.
+For example, a Boolean `true` differs from the integer `1` even if a target represents
+both with the same bits.
+
+```bash
+cargo run --locked -p zryna -- run examples/motion/main.zry --profile control-flow-v1 \
+  --target webassembly --node "$NODE" --name inverse-json-1 --json \
+  --export initialVelocity --arg=i32:24 --arg=i32:2 --arg=i32:6
+```
+
+Check for exit status zero, `ok: true`, no diagnostics and the requested target.
+In the `results` array, the returned `outcome.value` must equal the case's `expected`
+object, here `{"type": "i32", "value": -4}`. The cart starts by moving backward,
+turns around and reaches 12 cm after six seconds. A rejected command or a trap has no
+returned answer. Never treat either as the integer zero.
+
+The integration test compares the data with independent expectations and exercises each
+call through the public CLI. The file belongs to this example and defines no compiler
+protocol or installed package requirement.

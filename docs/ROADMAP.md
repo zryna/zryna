@@ -2,6 +2,21 @@
 
 This file is the authoritative delivery ledger. GitHub milestones mirror these gates; issues carry implementation detail and may not weaken the architecture contract. Milestones have no invented dates. A milestone closes only when its observable acceptance gates pass.
 
+## Current release path
+
+| Milestones | Completed scope and remaining work |
+| --- | --- |
+| M0–M3 | The compiler foundation, three output paths, control flow and the ownership profile are implemented within their documented limits. |
+| M4–M6 | The [component matrix](https://github.com/zryna/zryna/issues/402), [release and package work](https://github.com/zryna/zryna/issues/406) and [tooling review](https://github.com/zryna/zryna/issues/410) have separate completion records. |
+| M7 | The native frontend is the default in source checkouts. [Stabilization](https://github.com/zryna/zryna/issues/418) remains open. |
+| M8 | Version 0.1.0 shipped as a source-only Developer Preview. |
+| M9 | Version 0.2.3 provides experimental downloads. The [external pilot](https://github.com/zryna/zryna/issues/424) still precedes beta publication. |
+| M10 | Stable 1.0 requires stabilization, the pilot, a contract freeze, a tested candidate, an independent audit and publication. |
+
+Use [the checkout walkthrough](GETTING_STARTED.md) to run current examples. Earlier
+checkpoint descriptions below record the scope and evidence available at each step.
+A completed milestone does not expand the supported surface of a published archive.
+
 ## Delivery workflow
 
 ```text
@@ -590,52 +605,39 @@ Completion gate: editor and playground behavior is driven by compiler contracts 
 
 ## M7 — Independent Frontend and Stabilization
 
-The #416 source-checkout candidate now has an explicit `bounded-generics-v1` route,
-protocol v5 and separate generic manifest. The [beginner guide](M7_GETTING_STARTED.md),
-[public profile reference](M7_PUBLIC_PROFILE.md), [candidate support matrix](M7_SUPPORT.md)
-and [current acceptance obligations](M7_GENERIC_CONFORMANCE.md#current-416-candidate-evidence)
-describe that implementation without changing the normally integrated #415 contract below.
-Finite local source/target gates do not complete supported-platform acceptance: hosted Windows
-qualification and final same-tested-revision/tree evidence remain pending. No release, website
-publication, installed-profile activation or issue closure follows from this candidate.
+The [native frontend](https://github.com/zryna/zryna/issues/414) is the default.
+Use [bootstrap or comparison mode](FRONTENDS.md) when checking syntax-provider agreement.
+Current source checkouts admit explicit `bounded-generics-v1` with protocol v5,
+a separate generic manifest and a scalar host boundary. Start with the [beginner guide](M7_GETTING_STARTED.md),
+[profile reference](M7_PUBLIC_PROFILE.md) and [host matrix](M7_SUPPORT.md).
 
-- native Zryna lexer, parser, resolver, and snapshot provider;
-- provider conformance against the bootstrap TypeScript adapter;
-- bounded generics and monomorphization, `Option`, and `Result` after the
-  [#415 specified-only contract](../spec/language/BOUNDED_GENERICS_OPTION_RESULT_V1.md)
-  is normally integrated: freeze provider syntax and fixtures, then closed-type semantics and
-  instance budgets, versioned layout/IR/ABI authorities, owned match/cleanup,
-  three-target conformance, and finally a separate public activation gate.
-  [#416](https://github.com/zryna/zryna/issues/416) follows the
-  [dependency-ready slice table](../spec/language/BOUNDED_GENERICS_DECISIONS_V1.md#compatibility-dependencies-and-delivery)
-  only after normal integration of the whole reviewed #415 packet; its schema/fixture
-  checks establish specification evidence, not implementation or public support;
-- native-only FFI under the [#364 ABI contract](../spec/abi/NATIVE_C_INTEROP_V0.md)
-  and [complete declaration contract](../spec/abi/NATIVE_C_INTEROP_V0_REVIEW.md):
-  specified-only syntax, exact identities, owner/failure policy and limits;
-  then separate tiny prototype, independent IR/MIR verification, import/export
-  and driver linking, checked wrappers, per-platform conformance and public
-  activation. The specified contract supplies no foreign-call runtime support;
-- compatibility, performance, and security gates;
-- additional platforms after conformance gates exist;
-- documented 1.0 stability criteria.
+The [#415 contract](../spec/language/BOUNDED_GENERICS_OPTION_RESULT_V1.md) and
+[delivery dependencies](../spec/language/BOUNDED_GENERICS_DECISIONS_V1.md#compatibility-dependencies-and-delivery)
+describe the design. The [#416 completion record](https://github.com/zryna/zryna/issues/416#issuecomment-6412967762)
+identifies the tested tree for bounded generics, `Option` and `Result`. The
+[conformance obligations](M7_GENERIC_CONFORMANCE.md#current-416-candidate-evidence)
+still apply to subsequent changes. The separate [#417 implementation](https://github.com/zryna/zryna/issues/417)
+covers a private Linux x86-64 C profile under the [ABI](../spec/abi/NATIVE_C_INTEROP_V0.md)
+and [declaration](../spec/abi/NATIVE_C_INTEROP_V0_REVIEW.md) contracts. It has no public CLI selector.
+
+[Issue #418](https://github.com/zryna/zryna/issues/418) still requires a reviewed
+performance baseline on qualified Linux and Windows hosts, independent measurements,
+and compatibility, security and reproducibility evidence for the selected candidate.
+Passing functional tests alone cannot establish the performance baseline.
 
 Completion gate: the native frontend can replace the bootstrap provider without changing verified IR or backend behavior, and every 1.0 compatibility gate is reproducible.
 
 ## M8 — Developer Preview Release
 
-Status: planned. This milestone publishes an experimental, source-based `v0.1.0` Developer
-Preview from one authenticated `main` revision. It does not distribute standalone binaries or
-promote unfinished M4–M7 capabilities into the preview.
+The [`v0.1.0` pre-release](https://github.com/zryna/zryna/releases/tag/v0.1.0) was
+published on 12 September 2026. This experimental source snapshot excludes standalone
+binaries and later M4–M7 work.
 
-1. [#419](https://github.com/zryna/zryna/issues/419) freezes the
-   [preview support and release policy](DEVELOPER_PREVIEW.md), including exact advertised and
-   excluded capabilities, evidence fields, immutable release identities, and rollback rules.
-2. [#420](https://github.com/zryna/zryna/issues/420) reconciles release-facing repository and
-   website documentation, milestone state, and stale contribution metadata against that policy.
-3. [#421](https://github.com/zryna/zryna/issues/421) selects one reviewed exact revision, completes
-   both-host gates and clean-clone quickstarts, then publishes the tag, source archives, GitHub
-   pre-release, documentation bundle, and matching announcement.
+1. [#419](https://github.com/zryna/zryna/issues/419) froze the
+   [preview policy](DEVELOPER_PREVIEW.md), including scope, release identities and rollback.
+2. [#420](https://github.com/zryna/zryna/issues/420) reconciled the release documentation.
+3. [#421](https://github.com/zryna/zryna/issues/421) recorded the selected revision,
+   both-host verification and publication.
 
 Completion gate: the immutable `v0.1.0` tag, GitHub pre-release, source archive hashes, website,
 and documentation manifest identify the same reviewed commit and experimental support matrix.
@@ -663,8 +665,9 @@ platform contract, clean-machine evidence, and tested removal or rollback path.
 
 ## M10 — Stable 1.0 Launch
 
-Status: planned after M9. Stability is earned by frozen public contracts and release-candidate
-evidence; it is not inferred from preview or beta usage.
+Stable publication depends on [M7 stabilization](https://github.com/zryna/zryna/issues/418)
+and the [M9 pilot](https://github.com/zryna/zryna/issues/424). Preview downloads
+do not establish stable compatibility.
 
 1. [#425](https://github.com/zryna/zryna/issues/425) freezes the Zryna 1.0 language, CLI, manifest,
    and platform contracts.
