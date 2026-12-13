@@ -6,6 +6,7 @@ import { resolve, join } from 'node:path';
 import test from 'node:test';
 import { createSourceLauncher, createPublishedSourceLauncher } from './launcher.mjs';
 import { composition, prefix, sourcePaths, sha256, validatePolicy } from './launcher-policy.mjs';
+import { writeNonzeroHelper } from './nonzero.test-support.mjs';
 
 const pin = path => ({ path, bytes: statSync(path).size, ownerUid: statSync(path).uid,
   sha256: createHash('sha256').update(readFileSync(path)).digest('hex') });
@@ -17,8 +18,7 @@ function policy(root) {
     files: sourcePaths.map(path => ({ path, bytes: statSync(join(sourceRoot, path)).size,
       sha256: sha256(readFileSync(join(sourceRoot, path))), mode: statSync(join(sourceRoot, path)).mode & 0o7777 })) };
   const template = join(root, 'loader.js'); writeFileSync(template, 'inert transport-only template', { mode: 0o600 });
-  // False is an inert admission fixture; no compile/evaluate operation runs in this static-route test.
-  const compiler = pin('/usr/bin/false');
+  const compiler = pin(writeNonzeroHelper(root));
   const receipt = join(root, 'candidate.json');
   writeFileSync(receipt, JSON.stringify({ type: 'zryna.playground-compiler-candidate.v1',
     status: 'qualification-candidate', product: 'zryna-playground-compiler', productVersion: '0.1.0',
