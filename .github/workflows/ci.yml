@@ -181,6 +181,11 @@ jobs:
           path: ${{ runner.temp }}/m5-ordinary-sanitizer-prefix
           if-no-files-found: error
           retention-days: 7
+      - name: Prepare reviewed ordinary sanitizer userspace
+        timeout-minutes: 6
+        env:
+          M5_PREFIX_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 -B scripts/m5/owned_environment.py prepare
       - name: Execute reviewed ordinary sanitizer runtime
         timeout-minutes: 5
         env:
@@ -188,7 +193,7 @@ jobs:
           CARGO_BUILD_JOBS: '2'
           RUST_TEST_THREADS: '2'
           CARGO_INCREMENTAL: '0'
-        run: python3 -B scripts/m5/collect_owned_sanitizer_runtime.py --output "$RUNNER_TEMP/m5-ordinary-sanitizer-runtime"
+        run: python3 -B scripts/m5/owned_environment.py execute
       - name: Upload reviewed ordinary sanitizer runtime
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

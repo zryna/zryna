@@ -1,7 +1,7 @@
 # Fixed public M4 support contract
 
 This page and `zryna support --json` project one checked registry. The registry SHA-256 is
-`080b7491dbb48c0b945a55b3538ab07035b1eaa4325b365a5dad4761adf8bbd0`. The matrix defines six bounded modes on the two
+`6391180fb796b8ee72fad364ea02b98a1dad7134059edc133709fd805ce8047d`. The matrix defines six bounded modes on the two
 exact hosted contracts below. It is a static contract, not authenticated execution or publication.
 Proof mappings and source limits are requirements; their presence does not show that tests ran.
 The complete canonical JSON below is the authority for every row, identity, limit and exclusion.
@@ -74,7 +74,7 @@ zryna.m4.support.v1:begin
 {
   "schema": "zryna.m4.support.v1",
   "authority": "static-contract",
-  "registrySha256": "080b7491dbb48c0b945a55b3538ab07035b1eaa4325b365a5dad4761adf8bbd0",
+  "registrySha256": "6391180fb796b8ee72fad364ea02b98a1dad7134059edc133709fd805ce8047d",
   "authenticatedEvidence": "not-evaluated",
   "toolchains": {
     "rust": "1.97.1",
@@ -3327,8 +3327,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": ".github/workflows/ci.yml",
-      "bytes": 39781,
-      "sha256": "f171fbc8417a0dcc59a128e73ef3f4f995f77f28829fd8a4b52623a7f50fe42b"
+      "bytes": 39972,
+      "sha256": "e4cc54b6613909186e2bc5f1739b96d4c3d9dfdaf0d88f2867f498ece49f279e"
     },
     {
       "path": ".github/workflows/documentation.yml",

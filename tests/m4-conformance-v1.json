@@ -294,8 +294,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "bytes": 39781,
-      "sha256": "f171fbc8417a0dcc59a128e73ef3f4f995f77f28829fd8a4b52623a7f50fe42b"
+      "bytes": 39972,
+      "sha256": "e4cc54b6613909186e2bc5f1739b96d4c3d9dfdaf0d88f2867f498ece49f279e"
     },
     {
       "path": ".github/workflows/documentation.yml",
