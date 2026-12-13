@@ -196,6 +196,13 @@ still checks file names, UTF-8 contents, layout and budgets. This repository-loc
 not use `zryna new`; the [standalone guide](STANDALONE_PROJECTS.md) documents that separate
 package-authenticated path. Both paths retain validation; there is no architecture bypass.
 
+## Work backward from a result
+
+Try [inverse arithmetic and motion](../examples/motion/README.md) with the source checkout.
+Recover the missing input in `2 + x = 4`, check it by substitution, then find the initial
+velocity that lets a cart reach a given position. The example uses `control-flow-v1`
+and distinguishes an unreachable target from a target with many solutions.
+
 ## Targets and limits
 
 The original JavaScript run examples were checked on Linux x86-64 with Node.js 22.22.1. Their

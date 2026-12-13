@@ -1,0 +1,88 @@
+# Recover an input and check it forward
+
+If one addend is 2 and the sum is 4, which number is missing? Now try the same question
+with motion. A cart starts at zero and reaches 16 cm after four seconds. Its acceleration
+is 1 cm/s². What was its starting velocity?
+
+[The program](main.zry) solves both problems using the existing [M2 scalar
+profile](../../spec/language/CONTROL_FLOW_MODULES_V1.md). Run these Bash commands from
+the compiler checkout after [setup](../../docs/GETTING_STARTED.md). Use Node.js 22.22.1
+and a fresh output name for each run. The examples use core WebAssembly. Substitute
+`javascript` for a second portable target or `all` on a supported Linux x86-64 machine
+with the [native toolchain](../../docs/CLI.md#targets).
+
+## Solve the sum
+
+```bash
+NODE="$(node -p 'process.execPath')"
+cargo run --locked -p zryna -- run examples/motion/main.zry --profile control-flow-v1 \
+  --target webassembly --node "$NODE" --name missing-1 \
+  --export missingAddend --arg=i32:2 --arg=i32:4
+```
+
+Expect `webassembly: i32 2`. Subtract the known addend from the total. Now put that
+answer back into the original equation.
+
+```bash
+cargo run --locked -p zryna -- run examples/motion/main.zry --profile control-flow-v1 \
+  --target webassembly --node "$NODE" --name check-1 \
+  --export sumMatches --arg=i32:2 --arg=i32:2 --arg=i32:4
+```
+
+Expect `webassembly: bool true`. Change the second argument to 3 and use a fresh name
+to get `false`. Both operations follow signed 32-bit wrapping rules. For example,
+`missingAddend(1, -2147483648)` returns `2147483647`. The forward check holds modulo
+2³² even when ordinary integer subtraction would exceed the type's range.
+
+## Track a cart without rounding
+
+Assume constant acceleration and one-second intervals. Over an interval, the average
+velocity is halfway between its start and end velocities. Store position in **half
+centimeters** so each step adds the sum of the two velocities. That keeps odd
+accelerations exact without division. For a start at 2 cm/s and acceleration of 1 cm/s²:
+
+| Second | End velocity (cm/s) | Position (half cm) | Position (cm) |
+| ---: | ---: | ---: | ---: |
+| 0 | 2 | 0 | 0 |
+| 1 | 3 | 5 | 2.5 |
+| 2 | 4 | 12 | 6 |
+| 3 | 5 | 21 | 10.5 |
+| 4 | 6 | 32 | 16 |
+
+```bash
+cargo run --locked -p zryna -- run examples/motion/main.zry --profile control-flow-v1 \
+  --target webassembly --node "$NODE" --name forward-1 \
+  --export halfCentimeters --arg=i32:2 --arg=i32:1 --arg=i32:4
+```
+
+Expect `webassembly: i32 32`. Independently check the loop with the constant-acceleration
+formula for twice the position, `2 × initial × seconds + acceleration × seconds²`.
+
+## Work backward from the destination
+
+```bash
+cargo run --locked -p zryna -- run examples/motion/main.zry --profile control-flow-v1 \
+  --target webassembly --node "$NODE" --name inverse-1 \
+  --export initialVelocity --arg=i32:32 --arg=i32:1 --arg=i32:4
+```
+
+Expect `webassembly: i32 2` in cm/s. For positive time, each additional cm/s raises the
+result by exactly `2 × seconds` half centimeters. The search can stop once it passes
+the target. Try 33 instead of 32. The next reachable position is 40, so 33 has no
+exact solution in this model.
+
+The example accepts initial velocities from −100 to 100 cm/s, acceleration from −10 to
+10 cm/s² and times from 0 to 60 seconds, all integers. Velocity magnitude stays at most
+700 cm/s and twice the position stays within ±48,000. The search tests at most 201
+velocities and never subtracts an arbitrary target from a position.
+
+| Function | Result | Meaning |
+| --- | ---: | --- |
+| `halfCentimeters` | 48001 | Input outside the model |
+| `initialVelocity` | 101 | No exact velocity in range |
+| `initialVelocity` | 102 | Invalid acceleration or time |
+| `initialVelocity` | 103 | At time zero every allowed velocity reaches zero |
+
+These codes belong to this example only. A position can be negative, and a zero
+velocity is an ordinary solution. Run `cargo test --locked -p zryna --test motion`
+to check the fixed examples, signed limits, invalid inputs and zero-time cases.
