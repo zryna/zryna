@@ -47,6 +47,7 @@ mod generic;
 pub(crate) mod preparation;
 mod project;
 pub(crate) mod providers;
+pub(crate) use providers::module_closure_failure;
 mod request;
 mod scalar;
 pub(crate) use request::{BuildInputs, require_target_runtime};
@@ -660,21 +661,6 @@ fn compile_control_flow_selected(
         native_object,
         native_executable: None,
     })
-}
-
-fn module_closure_failure(error: &crate::ModuleClosureError) -> CommandFailure {
-    let diagnostics = match error {
-        crate::ModuleClosureError::Frontend(worker) if worker.diagnostics().is_empty() => {
-            vec![Diagnostic::error(
-                worker.code(),
-                None,
-                worker.to_string(),
-                "verify the pinned Node.js runtime and TypeScript frontend, then retry",
-            )]
-        }
-        _ => error.diagnostics().to_vec(),
-    };
-    CommandFailure { kind: CommandFailureKind::Source, diagnostics }
 }
 
 struct RunInvocation {

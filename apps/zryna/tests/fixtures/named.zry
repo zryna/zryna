@@ -1,0 +1,4 @@
+export function value(input: i32): i32 {
+  const result: i32 = input + 1;
+  return result;
+}
