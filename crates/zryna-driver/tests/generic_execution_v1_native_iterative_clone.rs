@@ -26,6 +26,23 @@ fn frozen() {
     );
 }
 #[test]
+fn identical_clock_readings_keep_native_evidence_separate() {
+    let now = std::time::SystemTime::now();
+    let first = emit::evidence_directory("equal-clock", "native", now);
+    let second = emit::evidence_directory("equal-clock", "native", now);
+    assert_ne!(first, second);
+    for (directory, value) in [(&first, "ordinary"), (&second, "observed")] {
+        std::fs::write(directory.join("receipt"), value).expect("independent write");
+    }
+    for (directory, value) in [(first, "ordinary"), (second, "observed")] {
+        let receipt = directory.join("receipt");
+        assert_eq!(std::fs::read_to_string(&receipt).expect("read own receipt"), value);
+        std::fs::remove_file(receipt).expect("remove marker");
+        std::fs::remove_dir(directory).expect("remove empty test directory");
+    }
+}
+
+#[test]
 fn original_native_clone_returns_twice_per_process_at_zero_shallow_and_deep_depths() {
     frozen();
     source::with_program("clone", |provider, program, wire| {

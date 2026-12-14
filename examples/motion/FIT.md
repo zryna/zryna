@@ -113,5 +113,5 @@ algorithm to reduce the fraction. It doubles a positive chunk only when
 the remainder, and each Euclidean step shrinks the positive divisor.
 
 See [39 typed examples](fit-cases.json) for exact export names, argument order and
-expected outcomes. Run `cargo test --locked -p zryna --test motion` to check both
+expected outcomes. Run `cargo test --locked -p zryna --test motion` to check all three
 lessons on JavaScript and core WebAssembly, plus native on Linux x86-64 GNU.

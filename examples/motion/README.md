@@ -35,6 +35,10 @@ to get `false`. Both operations follow signed 32-bit wrapping rules. For example
 `missingAddend(1, -2147483648)` returns `2147483647`. The forward check holds modulo
 2³² even when ordinary integer subtraction would exceed the type's range.
 
+For ordinary integer equality, [solve a × x + b = c](LINEAR.md). The program
+checks an optional guess and rejects a false match caused by wrapping. It also
+distinguishes an exact answer outside the input range from a fractional answer.
+
 ## Track a cart without rounding
 
 Assume constant acceleration and one-second intervals. Over an interval, the average

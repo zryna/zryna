@@ -123,6 +123,64 @@ fn two_readings_recover_exact_parameters_and_predictions() {
     );
 }
 
+#[test]
+fn recover_linear_inputs_without_wrapping() {
+    let cases: &[[i32; 4]] = &[
+        [1, 2, 4, 2],
+        [3, 2, 8, 2],
+        [3, 2, 9, 2],
+        [0, 7, 7, i32::MIN],
+        [0, 7, 8, 0],
+        [1, 0, i32::MIN, i32::MIN],
+        [-1, 0, i32::MIN, i32::MIN],
+        [1, 1, i32::MIN, i32::MAX],
+        [1, -1, i32::MAX, i32::MIN],
+        [-1, 0, i32::MAX, -i32::MAX],
+        [2, i32::MIN, i32::MAX - 1, -1],
+        [2, i32::MAX - 1, i32::MIN, 1],
+        [-2, i32::MAX - 1, i32::MIN, i32::MAX],
+        [3, i32::MIN, i32::MAX, 1_431_655_765],
+        [i32::MAX, i32::MAX, -i32::MAX, -2],
+        [i32::MIN, i32::MAX, -1, 1],
+        [i32::MIN, i32::MIN, 0, -1],
+        [i32::MIN, -1, i32::MAX, -1],
+        [2, i32::MIN, i32::MAX, i32::MAX],
+        [10, -12, -12, 0],
+        [-7, -5, 9, -2],
+        [-3, -5, -14, -3],
+        [2, 1, 1, i32::MIN],
+        [1, i32::MIN, i32::MAX, -1],
+    ];
+    let mut checks = Vec::new();
+    for args in cases {
+        let [a, b, c, x] = args.map(i64::from);
+        let delta = c - b;
+        let (status, value) = if a == 0 {
+            (if delta == 0 { 2 } else { 0 }, 0)
+        } else if delta % a != 0 {
+            (0, 0)
+        } else if let Ok(value) = i32::try_from(delta / a) {
+            (1, value)
+        } else {
+            (3, 0)
+        };
+        checks.push(("linearStatus", &args[..3], json!({"type":"i32", "value":status})));
+        checks.push(("linearInput", &args[..3], json!({"type":"i32", "value":value})));
+        checks.push(("matchesInput", &args[..], json!({"type":"bool", "value":a*x+b==c})));
+    }
+    check_targets(
+        "linear",
+        "examples/motion/linear.zry",
+        include_str!("../../../examples/motion/linear-cases.json"),
+        &json!({
+            "linearStatus": ["a", "b", "c"],
+            "linearInput": ["a", "b", "c"],
+            "matchesInput": ["a", "b", "c", "x"]
+        }),
+        &checks,
+    );
+}
+
 fn check_targets(
     prefix: &str,
     source: &str,

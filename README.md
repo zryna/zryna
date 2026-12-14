@@ -8,6 +8,8 @@ JavaScript, core WebAssembly and Linux x86-64 native code.
   missing input in `2 + x = 4`, then work backward from the destination of a moving cart.
 - [Run programs from this checkout](docs/GETTING_STARTED.md). The [motion walkthrough](examples/motion/README.md)
   includes typed [example data](examples/motion/cases.json) for checking answers.
+- [Solve a × x + b = c](examples/motion/LINEAR.md) over signed integers. Check your
+  answer in the [interactive lesson](https://zryna.com/guides/compute/).
 - [Use two readings](examples/motion/FIT.md) to find a cart's initial velocity and
   acceleration as exact fractions. Predict the next position and check both inputs.
 - [Choose a download](https://github.com/zryna/zryna/releases/tag/v0.2.3) for the separate

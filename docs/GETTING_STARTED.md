@@ -209,6 +209,10 @@ and distinguishes an unreachable target from a target with many solutions.
 [Run it in your browser](https://zryna.com/guides/motion/) or use [the typed cases](../examples/motion/cases.json)
 to check a program against the CLI's JSON results.
 
+For integer equality, [solve a × x + b = c](../examples/motion/LINEAR.md) and
+check a guess even when a wrapping calculation would give a false match. The
+[browser lesson](https://zryna.com/guides/compute/) includes an offline client.
+
 If the acceleration is also unknown, [fit two readings](../examples/motion/FIT.md)
 to recover both quantities as reduced fractions. When a calculation needs grouping,
 store each intermediate value in a typed local. See [module rejection guidance](FRONTENDS.md#reading-a-module-rejection)

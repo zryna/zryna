@@ -4,23 +4,31 @@ use object::{Object, ObjectSymbol};
 use std::{
     fmt::Write as _,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+    time::{SystemTime, UNIX_EPOCH},
 };
 use zryna_ir::generic_v1::execution_v1::VerifiedExecution;
+
+pub(super) fn evidence_directory(case: &str, provider: &str, now: SystemTime) -> PathBuf {
+    // Parallel tests can observe the same clock tick for the same case and provider.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let directory = std::env::temp_dir().join(format!(
+        "m416-native-drop-{}-{case}-{provider}-{}-{}",
+        std::process::id(),
+        now.duration_since(UNIX_EPOCH).expect("timestamp").as_nanos(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir(&directory).expect("unique actual evidence");
+    directory
+}
+
 pub(super) fn native(
     case: &str,
     provider: &str,
     program: &VerifiedExecution<'_>,
     wire: &[u8],
 ) -> PathBuf {
-    let directory = std::env::temp_dir().join(format!(
-        "m416-native-drop-{}-{case}-{provider}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("timestamp")
-            .as_nanos()
-    ));
-    std::fs::create_dir(&directory).expect("unique actual evidence");
+    let directory = evidence_directory(case, provider, SystemTime::now());
     std::fs::write(directory.join("program.zir"), wire).expect("real new carrier before targets");
     let mir = zryna_native_mir::generic_execution_v1::lower(program).expect("genuine MIR");
     artifact::native(program, &mir, &directory).expect("same-seal audited ordinary object");
