@@ -1,11 +1,11 @@
 // Frozen declared-scope snapshot; changing these identities requires review, never a run-derived waiver.
 export const INDEX_PATH = 'tests/stability-contract-coverage-v2.json';
-export const INDEX_SHA256 = '0233104ed6dc5467d1cf2907e81ff945d155f75994dd0cdfb683ff046ff010bf';
+export const INDEX_SHA256 = '9a09e1c7d74331d131563e5e352a1fb1c7c389b368c959c63f480e644c169528';
 // Informational merged-base references; neither is a candidate/source/host receipt.
 export const MERGED_REVISION = '4a5b9d423051e78766899d1d5f46ef3f4e0f39d6';
 export const MERGED_TREE = 'f4908f76574c405b68be39a65ccb74ca36c3fefa';
 export const PLAN_SHA256 = "c081c8b0338c79b76a601161ae5614bfa5792342ddf29ef2acf21022412337cc";
-export const MATERIAL_SHA256 = '80b5f567afcdea8c42893070296ef01fd619e42bb667a179b4eee1522ac74eb1';
+export const MATERIAL_SHA256 = '32e2be7687a3105451c2e20a027b864250145f416741aeeff6d4443b5e5e00f3';
 export const LEGACY_SHA256 = 'f339c9edba6773d63a252908dbfa094875a5ecb7c66843dd8017142f547e787b';
 export const ROWS = Object.freeze([
   Object.freeze(["m1-default-language-cli-manifest", "887fe042e08b58c4a10adf2dc56bf4cd28649090465f5339137fc8d9589bf5f4"]),
@@ -21,10 +21,10 @@ export const ROWS = Object.freeze([
   Object.freeze(["native-c-restricted-typed-api", "493689941fbb2e815ae2eb626c0d15c1b02438aa19fd5764617b7e54b66b01f0"]),
   Object.freeze(["m4-component", "2535631ab0abccd05be67da7bc3a4e42419ee1e5a45ca3754ff8c518304b3058"]),
   Object.freeze(["m4-browser", "0945672806c8856be1505118417c4049230834c0063cc2c95b8816deb7884f0f"]),
-  Object.freeze(["m4-command-checkout", "81f0a0b223dc6a424c4ff113b7b1d06f870765cda828a5f8fa9946e59db017a8"]),
-  Object.freeze(["m4-command-installed", "33fe3bb39bf987271b430255ac68a6f88fe52e70f05a7da0a966a069e0bc9f00"]),
-  Object.freeze(["m4-server-status", "4b1b130edfdb9770bbe11062f6f7341cf74001fe4c20e4dc2dcbcd79773764ba"]),
-  Object.freeze(["m4-server-clock", "8327bf6cc2caddd2c41e506889fbf1b7a790f2e34839b4909902b528eb02a51c"]),
+  Object.freeze(["m4-command-checkout", "022b8e3c708ce65714b6b340c605f6106c39e44c3fa749ed90df413faf1cdf20"]),
+  Object.freeze(["m4-command-installed", "ecb0271219b799ce97f57963962b9e98af293827b7b8fc8c106014a391eb4ba0"]),
+  Object.freeze(["m4-server-status", "045132738d695f6b51c49fbe1f2cb9ab548803b6dba1e47db2883de332a5c1d8"]),
+  Object.freeze(["m4-server-clock", "9b39f0fa0a8af1d3cedf5ed412b34126e8e3e1b10975cd611af7f3b638f0fe2f"]),
   Object.freeze(["static-support-report", "ecaa0d41eb3422c59cd920d2b0aee2260cca71b4df4c7d157a793ed3e822e5df"]),
   Object.freeze(["lsp-diagnostics-definition", "3f93a55be2302c62e6977603d67cc910c893d544749fa56b45d1744bbb81fa8f"]),
   Object.freeze(["formatter-edits", "2dacbfc071b52fd5492663070367da2d92b754605a6e0b0866c24fc28c8bf035"]),

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { createDaemonBridge, decodeHostFailure } from './bridge.mjs';
+import { writeNonzeroHelper } from './nonzero.test-support.mjs';
 
 const pin = path => ({ path, bytes: statSync(path).size, ownerUid: statSync(path).uid,
   sha256: createHash('sha256').update(readFileSync(path)).digest('hex') });
@@ -46,12 +47,16 @@ test('no-follow independent material pins and malformed source fail before child
     try {
       const path = join(root, 'operator.json');
       writeFileSync(path, '{"fixture":"inert; not a daemon approval"}', { mode: 0o600 });
-      const policy = { compiler: pin('/usr/bin/false'), approval: pin(path) };
+      const policy = { compiler: pin(writeNonzeroHelper(root)), approval: pin(path) };
       assert.throws(() => createDaemonBridge({ ...policy,
         compiler: { ...policy.compiler, sha256: '0'.repeat(64) } }), /HOST-MATERIAL/);
       const linked = join(root, 'link.json');
       symlinkSync(path, linked);
       assert.throws(() => createDaemonBridge({ ...policy, approval: { ...policy.approval, path: linked } }));
+      const linkedHelper = join(root, 'linked-helper');
+      symlinkSync(policy.compiler.path, linkedHelper);
+      assert.throws(() => createDaemonBridge({ ...policy,
+        compiler: { ...policy.compiler, path: linkedHelper } }), { code: 'ELOOP' });
       const bridge = createDaemonBridge(policy);
       assert.throws(() => bridge.compile(Buffer.from('{"version":1,"revision":1,"source":"","argv":[]}'),
         undefined, token), /SHAPE/);
@@ -63,12 +68,11 @@ test('no-follow independent material pins and malformed source fail before child
 
 test('actual unknown nonzero helper exit permanently poisons admission',
   { skip: !hostTest }, async () => {
-    // /usr/bin/false is a pinned inert negative fixture; it is not a host enforcement claim.
     const root = mkdtempSync(join(tmpdir(), 'playground-bridge-negative-'));
     try {
       const path = join(root, 'operator.json');
       writeFileSync(path, '{}', { mode: 0o600 });
-      const bridge = createDaemonBridge({ compiler: pin('/usr/bin/false'), approval: pin(path) });
+      const bridge = createDaemonBridge({ compiler: pin(writeNonzeroHelper(root)), approval: pin(path) });
       await assert.rejects(bridge.compile(request, undefined, token), /HOST-TEARDOWN/);
       assert.ok(bridge.recovery());
       assert.throws(() => bridge.compile(request, undefined, 'b'.repeat(64)), /HOST-TEARDOWN/);

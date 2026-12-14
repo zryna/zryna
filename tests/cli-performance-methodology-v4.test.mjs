@@ -13,16 +13,16 @@ const matrixHashes = {
 };
 test('current whole-document snapshot is fixed without any historical projection reader', () => {
   const document = fresh();
-  assert.equal(sha256(raw), '5aa0ea425c752976a6eb1a4baa7ae7ca703d655270ef5272b78ec28564dffa1c');
+  assert.equal(sha256(raw), 'b18558201a877bf69c46083901e8b94df8ed6c6e22f1047e784a4fa93ae54285');
   assert.equal(canonical(document), raw.toString('utf8'));
   assert.equal(document.format, 'zryna.cli-performance-methodology.draft.v4');
-  assert(document.sourceRole.includes('99fc32b7ad24cfdbb9b3932a79b6a1fcade2d9e2'));
+  assert(document.sourceRole.includes('3b74c499835ccfd15fccda71da8d094b3dd50227'));
   assert.deepEqual(document.materials.filter(row => ['Cargo.toml', 'Cargo.lock'].includes(row.path)),
     [
-      { bytes: 3384, path: 'Cargo.toml',
-        sha256: '765ba86bff634ffa0dfebf662c9fc3be00585b0b053c6b6a3e9ec48368e2e568' },
-      { bytes: 52083, path: 'Cargo.lock',
-        sha256: 'a128e241fa1968308f2d5e2e828c94c29c413e718a7b96368e7a4032ac019751' },
+      { bytes: 3389, path: 'Cargo.toml',
+        sha256: '0f10942effe1bcc6d1a80648a1ea821853687fcc1fed7833ce979dcdac31bd98' },
+      { bytes: 52112, path: 'Cargo.lock',
+        sha256: 'b06c18a56670651db61d61ce6968f0cdf5c959e65be11f894de353a46a0fd82d' },
     ]);
 });
 test('fixed exact argv outputs and all 24 Linux / 20 Windows cells preserve the original matrix', () => {

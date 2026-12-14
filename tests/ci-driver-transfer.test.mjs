@@ -6,6 +6,40 @@ import test from 'node:test';
 import { parseDocument } from 'yaml';
 import { withoutDriverTransfer, withoutDriverTransferText } from './ci-driver-transfer-cases.mjs';
 const legacy = JSON.parse(readFileSync(new URL('./ci-driver-transfer/legacy.json', import.meta.url)));
+
+test('the runner keeps the prefix observation and the isolated five-minute runtime', () => {
+  const raw = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const doc = parseDocument(raw, { uniqueKeys: true });
+  assert.deepEqual(doc.errors, []);
+  const current = doc.toJS(), before = structuredClone(current);
+  const suffix = current.jobs.preflight.steps.slice(-5);
+  assert.deepEqual(suffix.map(step => step['timeout-minutes']), [5, undefined, 6, 5, undefined]);
+  assert.match(suffix[0].run, /collect_ordinary_sanitizer_prefix\.py/u);
+  assert.equal(suffix[2].run, 'python3 -B scripts/m5/owned_environment.py prepare');
+  assert.equal(suffix[3].run, 'python3 -B scripts/m5/owned_environment.py execute');
+  assert.deepEqual(withoutDriverTransfer(current), legacy);
+  assert.deepEqual(current, before);
+  for (const change of [
+    steps => steps.splice(-3, 1),
+    steps => steps.splice(-3, 0, structuredClone(steps.at(-3))),
+    steps => steps.splice(-1, 0, steps.splice(-3, 1)[0]),
+    steps => { steps.at(-3).if = 'failure()'; },
+    steps => { steps.at(-3).env.M5_PREFIX_CANDIDATE = '${{ github.sha }}'; },
+    steps => { steps.at(-3)['timeout-minutes']++; },
+    steps => { steps.at(-3).run += ' || true'; },
+    steps => { steps.at(-2).run = legacy.jobs.preflight.steps.at(-2).run; },
+    steps => { steps.at(-2)['timeout-minutes']++; },
+    steps => { steps.at(-2)['continue-on-error'] = true; },
+  ]) {
+    const changed = structuredClone(current);
+    change(changed.jobs.preflight.steps);
+    assert.throws(() => withoutDriverTransfer(changed));
+  }
+  for (const command of [suffix[2].run, suffix[3].run]) {
+    assert.throws(() => withoutDriverTransferText(raw.replace(command, command + ' # changed')));
+  }
+});
+
 const debugProfile = {
   CARGO_PROFILE_DEV_DEBUG: "${{ matrix.os == 'ubuntu-latest' && '0' || 'line-tables-only' }}",
   CARGO_PROFILE_TEST_DEBUG: "${{ matrix.os == 'ubuntu-latest' && '0' || 'line-tables-only' }}",
