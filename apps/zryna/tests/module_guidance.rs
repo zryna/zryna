@@ -6,6 +6,8 @@ use std::{fs, path::PathBuf, process::Command};
 
 #[path = "fixtures/cli_runtime.rs"]
 mod cli_runtime;
+#[path = "fixtures/module_rejection.rs"]
+mod module_rejection;
 
 #[test]
 fn rejected_module_expressions_point_to_source_syntax_before_runtime_setup() {
@@ -13,6 +15,7 @@ fn rejected_module_expressions_point_to_source_syntax_before_runtime_setup() {
         .join("../..")
         .canonicalize()
         .expect("workspace root");
+    let snapshot = module_rejection::snapshot();
     for profile in ["control-flow-v1", "data-ownership-v1", "bounded-generics-v1"] {
         for provider in ["native", "bootstrap"] {
             let stem = format!("guidance-{}-{profile}-{provider}", std::process::id());
@@ -36,6 +39,7 @@ fn rejected_module_expressions_point_to_source_syntax_before_runtime_setup() {
             assert_eq!(response["ok"], false);
             assert!(response["manifest"].is_null());
             assert_eq!(response["results"], json!([]));
+            assert_eq!(response["diagnostics"], snapshot["diagnostics"], "{profile} {provider}");
             let diagnostics = response["diagnostics"].as_array().expect("diagnostic list");
             assert_eq!(diagnostics.len(), 1);
             let diagnostic = &diagnostics[0];
@@ -44,6 +48,7 @@ fn rejected_module_expressions_point_to_source_syntax_before_runtime_setup() {
             let guidance = diagnostic["guidance"].as_str().expect("guidance");
             assert!(guidance.contains("syntax"), "{profile} {provider}: {guidance}");
             assert!(guidance.contains("profile"));
+            assert!(guidance.contains("named imports") && guidance.contains("typed local"));
             assert!(!guidance.contains("Node") && !guidance.contains("TypeScript"));
             assert!(!bundle.try_exists().expect("check missing output"));
 

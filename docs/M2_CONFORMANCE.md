@@ -3,7 +3,8 @@
 This document defines the executable closure gate for the explicit `control-flow-v1` profile. It
 does not change the default M1 profile, add syntax, or make a backend authoritative for expected
 behavior. The authenticated registry at `tests/m2-conformance-v1.json` is the fixed external
-oracle.
+oracle for the original cases. The current guidance for one rejection has a separate fixed
+snapshot below.
 
 ## Fixed oracle
 
@@ -37,6 +38,12 @@ return the same diagnostics and leave no final bundle.
 Bare imports are rejected by the syntax provider before a verified import DTO exists. The public
 compiler therefore reports the stable provider boundary `ZRYNA-F1103`; it does not misclassify a
 generic provider rejection as module resolution.
+
+`tests/native-provider-public/m2-module-rejection-v1.json` pins the full current diagnostic for `bare-import`.
+The original M2 and native-provider registries retain their byte identities. Both suites
+check the previous guidance and require every other field to match the original before
+comparing the entire current diagnostic. The new advice covers named imports and grouped
+expressions because a rejection alone cannot identify the offending construct.
 
 Internal evidence remains mandatory for claims that cannot be represented by accepted source:
 

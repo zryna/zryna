@@ -19,7 +19,7 @@ use crate::source_session::{ModuleSourceRoot, ModuleSourceSession};
 fn module_guidance(failure: WorkerFailure) -> &'static str {
     match failure {
         WorkerFailure::ProviderRejected => {
-            "Check the selected profile's syntax and declarations. For grouped expressions, use a typed local. If the input is supported, verify the selected frontend."
+            "Check the selected profile's syntax and declarations. Use named imports and a typed local for grouped expressions. If the input is supported, verify the selected frontend."
         }
         WorkerFailure::InvalidResponse => {
             "Verify the selected frontend and its protocol version before retrying."

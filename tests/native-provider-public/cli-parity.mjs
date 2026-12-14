@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {existsSync,mkdirSync,readFileSync,readdirSync,lstatSync,renameSync,writeFileSync,cpSync,rmSync} from 'node:fs';
 import {join,resolve,dirname,relative} from 'node:path';
-import {canonical,sha256} from './registry.mjs';
+import {canonical,readPinned,sha256} from './registry.mjs';
 import {strictJson} from './json.mjs';
 
 const LIMIT=16*1024*1024;
@@ -11,9 +11,27 @@ export function bundleInventory(root){
  function visit(directory){for(const entry of readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const path=join(directory,entry.name),st=lstatSync(path);assert(!st.isSymbolicLink(),'ordinary bundle');if(entry.isDirectory())visit(path);else{assert(entry.isFile()&&st.nlink===1&&st.size<=LIMIT);const data=readFileSync(path);bytes+=data.length;assert(bytes<=64*1024*1024&&entries.length<128);entries.push({path:relative(root,path).split('\\').join('/'),bytes:data.length,sha256:sha256(data)});}}}
  visit(root);assert(entries.length>0);return entries.sort((a,b)=>a.path<b.path?-1:1);
 }
+// Only the advice for this historical rejection changed. Verify every other field
+// against both independent snapshots before invoking any of the three providers.
+export function currentDiagnostics(root, item) {
+  if (item.id !== 'm2-build:invalid/bare-import/main.zry') return item.diagnostics;
+  const bytes = readPinned(root, {
+    path: 'tests/native-provider-public/m2-module-rejection-v1.json', bytes: 483,
+    sha256: '7c94e38730514f5d5d3cdbc05d5b2ec116da4567781ef1a761d1e7dbe2f3ce9f',
+  });
+  const current = strictJson(bytes, 1024);
+  assert.equal(current.entrypoint, item.entrypoint);
+  const expected = structuredClone(item.diagnostics);
+  assert.equal(expected[0].guidance, 'verify the pinned Node.js runtime and TypeScript frontend, then retry');
+  expected[0].guidance = current.diagnostics[0].guidance;
+  assert.deepEqual(expected, current.diagnostics);
+  return expected;
+}
+
 export async function runCliParity({registry,root,cli,node,output}){
  mkdirSync(output,{mode:0o700});const results=[],namespace='npp-'+sha256(Buffer.from(output)).slice(0,10);
  for(const [index,item]of registry.cliBuildCases.entries()){
+  const expectedDiagnostics=currentDiagnostics(root,item);
   const stem=namespace+'-'+String(index).padStart(3,'0'),bundle=join(root,'.zryna/out',stem+'.build'),caseRoot=join(output,String(index).padStart(3,'0'));mkdirSync(caseRoot,{mode:0o700});
   assert(!existsSync(bundle),'new task-owned output name');const captures={};let failure;
   for(const provider of ['native','bootstrap','compare']){
@@ -26,7 +44,7 @@ export async function runCliParity({registry,root,cli,node,output}){
     writeFileSync(join(caseRoot,provider+'.command.json'),canonical({program:cli,args,cwd:root,startedAt,finishedAt:new Date().toISOString(),exitCode:process.status,signal:process.signal,error:process.error?.code??null,stdout:{bytes:stdout.length,sha256:sha256(stdout)},stderr:{bytes:stderr.length,sha256:sha256(stderr)}}),{flag:'wx',mode:0o600});
     assert(!process.error&&process.signal===null,'actual bounded compiler completion');assert.equal(stderr.length,0,'JSON diagnostics are complete stdout');
     const document=strictJson(stdout,LIMIT);assert.equal(document.ok,item.disposition==='accepted','independent frozen disposition');assert.equal(process.status===0,item.disposition==='accepted');
-    assert.deepEqual(document.diagnostics.map(d=>d.code),item.diagnosticCodes,'independent ordered diagnostic codes');if(item.diagnostics)assert.deepEqual(document.diagnostics,item.diagnostics,'independent complete diagnostics and byte spans');
+    assert.deepEqual(document.diagnostics.map(d=>d.code),item.diagnosticCodes,'independent ordered diagnostic codes');if(expectedDiagnostics)assert.deepEqual(document.diagnostics,expectedDiagnostics,'independent complete diagnostics and byte spans');
     let inventory=[];
     if(item.disposition==='accepted'){
      assert(existsSync(bundle),'genuine successful bundle');assert.equal(dirname(resolve(root,document.manifest)),bundle,'manifest belongs to owned bundle');inventory=bundleInventory(bundle);

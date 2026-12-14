@@ -71,7 +71,10 @@ For `control-flow-v1`, `data-ownership-v1` and `bounded-generics-v1`, read the
 message and guidance alongside `ZRYNA-F1103`. A rejected request and a malformed
 protocol response share this code.
 
-For a rejected request, first check the selected profile's syntax. For example,
+For a rejected request, first check the selected profile's syntax. Use named
+imports such as `import { step } from "./math.zry";` when importing a function.
+A bare import such as `import "./math.zry";` is unsupported. The same rejection
+can also occur in a function body. For example,
 `return (input + 1);` uses a grouping expression. A typed local names the
 intermediate value in all three profiles.
 
