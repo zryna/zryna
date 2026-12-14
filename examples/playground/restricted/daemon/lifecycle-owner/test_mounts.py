@@ -10,6 +10,17 @@ from owner_test_fixture import OWNER
 MOUNTS = OWNER._load('lifecycle_mounts')
 FIXTURE = json.loads((Path(__file__).parent / 'native_mount_fixture.json').read_text())
 CID = FIXTURE['cid']
+MAPPED_DEVICE = 64512
+DEVICES = {2049: (8, 1), 2050: (8, 2), MAPPED_DEVICE: (252, 0), 64513: (252, 1)}
+
+
+def mapped(text):
+    """Model the second ext4 layout without changing the original captured fixture."""
+    return text.replace(' 8:1 ', ' 252:0 ').replace(' - ext4 /dev/root ', ' - ext4 /dev/mapper/cow-root ')
+
+
+MAPPED_HOST = mapped(FIXTURE['host'])
+MAPPED_CONTAINER = mapped(FIXTURE['container'])
 
 
 class Sources:
@@ -44,18 +55,19 @@ class Sources:
 
 
 class MountTests(unittest.TestCase):
-    def resolve(self, host=None, container=None, fault=None):
+    def resolve(self, host=None, container=None, fault=None, device=2049):
         sources = Sources()
         def stated(fd):
             value = copy.copy(sources.metadata[fd])
+            value.st_dev = device
             if fault:
                 fault(fd, value, sources)
             return value
         with patch.object(MOUNTS, 'Sources', return_value=sources), \
                 patch.object(MOUNTS.os, 'fstat', side_effect=stated), \
                 patch.object(MOUNTS.os, 'close'), \
-                patch.object(MOUNTS.os, 'major', side_effect=lambda device: 8 if device == 2049 else 9, create=True), \
-                patch.object(MOUNTS.os, 'minor', return_value=1, create=True):
+                patch.object(MOUNTS.os, 'major', side_effect=lambda dev: DEVICES[dev][0], create=True), \
+                patch.object(MOUNTS.os, 'minor', side_effect=lambda dev: DEVICES[dev][1], create=True):
             try:
                 result = MOUNTS.resolve(container or FIXTURE['container'], CID, host or FIXTURE['host'], '/var/lib/docker')
             finally:
@@ -78,6 +90,54 @@ class MountTests(unittest.TestCase):
             self.assertEqual(row['root'], '/null')
             self.assertEqual(row['device'], result['/dev']['device'])
             self.assertEqual(len(row['nativeBacking']['metadata']), 9)
+
+    def test_mapped_root_retains_actual_source_and_same_device(self):
+        result = self.resolve(MAPPED_HOST, MAPPED_CONTAINER, device=MAPPED_DEVICE)
+        for name in MOUNTS.FILES:
+            row = result['/etc/' + name]
+            base, evidence = row['stack']['base'], row['nativeBacking']
+            self.assertEqual((base['device'], base['filesystem'], base['source']),
+                             ('252:0', 'ext4', '/dev/mapper/cow-root'))
+            self.assertEqual(base['root'], '/var/lib/docker/containers/' + CID + '/' + name)
+            self.assertEqual((row['root'], row['device']), ('/null', result['/dev']['device']))
+            self.assertEqual(evidence['hostRootDevice'], '252:0')
+            self.assertEqual(evidence['source'], '/dev/mapper/cow-root')
+            self.assertEqual(len(evidence['metadata']), 9)
+            self.assertEqual({v['st_dev'] for v in evidence['metadata']}, {'64512'})
+
+    def test_mapped_root_requires_the_observed_coordinates(self):
+        variants = [('/dev/mapper/cow-root', '/dev/mapper/other', MAPPED_DEVICE),
+                    ('/dev/mapper/cow-root', '/dev/mapper/cow-root-1', MAPPED_DEVICE),
+                    ('/dev/mapper/cow-root', '/dev/dm-0', MAPPED_DEVICE),
+                    (' 252:0 ', ' 252:1 ', 64513), (' 252:0 ', ' 8:1 ', 2049),
+                    (' - ext4 ', ' - xfs ', MAPPED_DEVICE)]
+        for before, after, device in variants:
+            host = MAPPED_HOST.replace(before, after)
+            self.assertNotEqual(host, MAPPED_HOST)
+            with self.subTest(after=after), self.assertRaisesRegex(ValueError, 'unrebased native ext4'):
+                self.resolve(host, MAPPED_CONTAINER.replace(before, after), device=device)
+
+    def test_mapped_root_still_checks_mounts_and_backing_files(self):
+        hosts = [MAPPED_HOST.replace(' / / rw,', ' /sub / rw,', 1),
+                 MAPPED_HOST.replace(' / / rw,', ' / / ro,', 1),
+                 MAPPED_HOST + MAPPED_HOST.splitlines()[0] + '\n',
+                 MAPPED_HOST + '999 28 252:0 /var/lib/docker /var/lib/docker rw - ext4 /dev/mapper/cow-root rw\n']
+        for host in hosts:
+            self.assertNotEqual(host, MAPPED_HOST)
+            with self.subTest(host=host[:80]), self.assertRaises(ValueError):
+                self.resolve(host, MAPPED_CONTAINER, device=MAPPED_DEVICE)
+        for before, after in [('252:0 /var/lib/docker/containers/', '252:1 /var/lib/docker/containers/'),
+                              ('/etc/hostname rw,', '/etc/hostname.old rw,'),
+                              ('0:64 /null /etc/hostname', '0:66 /null /etc/hostname')]:
+            container = MAPPED_CONTAINER.replace(before, after, 1)
+            self.assertNotEqual(container, MAPPED_CONTAINER)
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                self.resolve(MAPPED_HOST, container, device=MAPPED_DEVICE)
+        mixed = MAPPED_CONTAINER.replace('/dev/mapper/cow-root', '/dev/root')
+        with self.assertRaisesRegex(ValueError, 'exact native root-backed'):
+            self.resolve(MAPPED_HOST, mixed, device=MAPPED_DEVICE)
+        with self.assertRaisesRegex(ValueError, 'observed root device'):
+            self.resolve(MAPPED_HOST, MAPPED_CONTAINER, device=2049)
 
     def test_native_root_device_source_and_covering_bind_are_required(self):
         root, rest = FIXTURE['host'].split('\n', 1)
@@ -107,6 +167,8 @@ class MountTests(unittest.TestCase):
         for fault in faults:
             with self.subTest(fault=fault), self.assertRaises(ValueError):
                 self.resolve(fault=fault)
+            with self.subTest(mapped_fault=fault), self.assertRaises(ValueError):
+                self.resolve(MAPPED_HOST, MAPPED_CONTAINER, fault, MAPPED_DEVICE)
 
 
 if __name__ == '__main__':
