@@ -2,25 +2,10 @@
 #![forbid(unsafe_code)]
 
 use serde_json::{Value, json};
-use std::{env, fs, path::PathBuf, process::Command};
+use std::{fs, path::PathBuf, process::Command};
 
-fn node_executable() -> PathBuf {
-    let executable = if cfg!(windows) { "node.exe" } else { "node" };
-    ["ZRYNA_TEST_NODE", "NODE"]
-        .into_iter()
-        .filter_map(env::var_os)
-        .map(PathBuf::from)
-        .chain(
-            env::var_os("PATH")
-                .into_iter()
-                .flat_map(|path| env::split_paths(&path).collect::<Vec<_>>())
-                .map(move |dir| dir.join(executable)),
-        )
-        .find(|path| path.is_file())
-        .expect("Node.js is required for the portable targets")
-        .canonicalize()
-        .expect("canonical Node.js path")
-}
+#[path = "fixtures/cli_runtime.rs"]
+mod cli_runtime;
 
 #[test]
 fn motion_examples_match_fixed_observations() {
@@ -164,7 +149,7 @@ fn check_targets(
         .join("../..")
         .canonicalize()
         .expect("workspace root");
-    let node = node_executable();
+    let node = cli_runtime::node_executable();
     let native = cfg!(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"));
     let selections: &[&str] = if native { &["all"] } else { &["javascript", "webassembly"] };
     for (index, (name, args, expected)) in checks.iter().enumerate() {

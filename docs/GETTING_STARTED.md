@@ -209,6 +209,11 @@ and distinguishes an unreachable target from a target with many solutions.
 [Run it in your browser](https://zryna.com/guides/motion/) or use [the typed cases](../examples/motion/cases.json)
 to check a program against the CLI's JSON results.
 
+If the acceleration is also unknown, [fit two readings](../examples/motion/FIT.md)
+to recover both quantities as reduced fractions. When a calculation needs grouping,
+store each intermediate value in a typed local. See [module rejection guidance](FRONTENDS.md#reading-a-module-rejection)
+for an example.
+
 ## Targets and limits
 
 The original JavaScript run examples were checked on Linux x86-64 with Node.js 22.22.1. Their
