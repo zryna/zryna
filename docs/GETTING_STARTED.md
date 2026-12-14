@@ -1,25 +1,29 @@
 # Run your first Zryna programs
 
+Use the current `main` checkout for this tutorial. Start with scalar addition (M1),
+then try modules and control flow (M2). The native frontend is the default. Compiling
+with it needs neither Node.js nor pnpm. The examples below use Node.js to **run**
+JavaScript and WebAssembly. Run commands at the compiler repository root.
+
+For ownership, continue with [Your first M3 programs](M3_GETTING_STARTED.md). To keep
+source and output in a separate project, use the default M1 profile and follow
+[Standalone source projects](STANDALONE_PROJECTS.md). You do not need the contributor
+regression suite after each edit.
+
+## Choose the right version
+
 Zryna v0.1.0 is an experimental, source-based Developer Preview. It is not
 production-ready. It provides the documented repository-local M1–M3 workflows; it does not
 include standalone binaries, package installation, or stable compatibility guarantees.
-Current `main` separately implements the source-checkout standalone default-M1 project path
-documented below, outside that v0.1.0 preview policy. Current source-checkout compilation also
-selects the native frontend by default, without Node.js or pnpm. The
-`v0.1.0` tag and pre-release are not yet published. This walkthrough uses the existing public M1
-scalar and M2 control-flow profiles. For the separately
-selected public M3 ownership profile, continue with
-[Your first M3 programs](M3_GETTING_STARTED.md). This walkthrough runs commands from the compiler
-repository root; use [Standalone source projects](STANDALONE_PROJECTS.md) to keep source and output
-in a separate project tree.
-You do not need to run the contributor regression suite after every program edit.
+The [`v0.1.0` source preview](https://github.com/zryna/zryna/releases/tag/v0.1.0) shipped on 12 September 2026.
+The later [`v0.2.3` downloads](https://github.com/zryna/zryna/releases/tag/v0.2.3)
+have a [separate installation guide](BETA_INSTALLATION.md).
 
-For the separate #416 candidate, [Your first bounded generic programs](M7_GETTING_STARTED.md)
-provides complete source files for explicit `--profile bounded-generics-v1`. It uses syntax
-protocol v5 and a separate manifest, keeps only `bool`/`i32` at the host boundary, and is
-source-checkout-only. It does not extend the standalone-project or installed-distribution
-contracts in this walkthrough. See the [candidate host/evidence matrix](M7_SUPPORT.md);
-hosted Windows qualification remains pending.
+The [bounded generics tutorial](M7_GETTING_STARTED.md) uses explicit
+`--profile bounded-generics-v1`. This checkout-only profile uses protocol v5, a separate
+manifest and `bool`/`i32` entry points. It does not extend the standalone-project or
+installed-distribution contracts. See the [host matrix](M7_SUPPORT.md) and the
+[Linux and Windows qualification record](https://github.com/zryna/zryna/issues/416#issuecomment-6412967762).
 
 ## Prepare the checkout
 
@@ -195,6 +199,24 @@ symlinks/reparse points in the checkout. The [strict workspace contract](STRICT_
 still checks file names, UTF-8 contents, layout and budgets. This repository-local walkthrough does
 not use `zryna new`; the [standalone guide](STANDALONE_PROJECTS.md) documents that separate
 package-authenticated path. Both paths retain validation; there is no architecture bypass.
+
+## Work backward from a result
+
+Try [inverse arithmetic and motion](../examples/motion/README.md) with the source checkout.
+Recover the missing input in `2 + x = 4`, check it by substitution, then find the initial
+velocity that lets a cart reach a given position. The example uses `control-flow-v1`
+and distinguishes an unreachable target from a target with many solutions.
+[Run it in your browser](https://zryna.com/guides/motion/) or use [the typed cases](../examples/motion/cases.json)
+to check a program against the CLI's JSON results.
+
+For integer equality, [solve a × x + b = c](../examples/motion/LINEAR.md) and
+check a guess even when a wrapping calculation would give a false match. The
+[browser lesson](https://zryna.com/guides/compute/) includes an offline client.
+
+If the acceleration is also unknown, [fit two readings](../examples/motion/FIT.md)
+to recover both quantities as reduced fractions. When a calculation needs grouping,
+store each intermediate value in a typed local. See [module rejection guidance](FRONTENDS.md#reading-a-module-rejection)
+for an example.
 
 ## Targets and limits
 

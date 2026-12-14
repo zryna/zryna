@@ -3,6 +3,7 @@ use super::{
     BTreeMap, CommandFailure, DiscoveryFailure, Duration, Instant, ModuleClosureError,
     NormalizedSourcePath, SourceMap, syntax_v5,
 };
+pub(super) use crate::pipeline::module_closure_failure as failure;
 use crate::{CommandFailureKind, source_session::ModuleSourceSession};
 use zryna_diagnostics::{Diagnostic, Severity};
 
@@ -33,20 +34,6 @@ pub(super) fn add(left: usize, right: usize) -> Result<usize, ModuleClosureError
 }
 pub(super) fn source_failure(diagnostic: Diagnostic) -> CommandFailure {
     CommandFailure { kind: CommandFailureKind::Source, diagnostics: vec![diagnostic] }
-}
-pub(super) fn failure(error: &ModuleClosureError) -> CommandFailure {
-    let diagnostics = match error {
-        ModuleClosureError::Frontend(worker) if worker.diagnostics().is_empty() => {
-            vec![Diagnostic::error(
-                worker.code(),
-                None,
-                worker.to_string(),
-                "retain the selected exact V5 provider and bounded runtime",
-            )]
-        }
-        _ => error.diagnostics().to_vec(),
-    };
-    CommandFailure { kind: CommandFailureKind::Source, diagnostics }
 }
 pub(super) fn checkpoint(
     session: &mut impl ModuleSourceSession,

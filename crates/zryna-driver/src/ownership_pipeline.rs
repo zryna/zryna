@@ -16,6 +16,7 @@ use zryna_diagnostics::Diagnostic;
 use zryna_frontend::VerifiedFrontendProviderV4;
 use zryna_source::NormalizedSourcePath;
 
+use crate::pipeline::module_closure_failure as closure_failure;
 use crate::{
     ArtifactOutputRoot, CommandFailure, CommandFailureKind, NativeProcessLimits,
     PreparedDataOwnershipExecutable, TargetSelection, VerifiedOwnershipModuleClosure,
@@ -265,21 +266,6 @@ fn validate_request_shape(request: &DataOwnershipBuildRequest) -> Result<(), Com
     Ok(())
 }
 
-fn closure_failure(error: &ModuleClosureError) -> CommandFailure {
-    let diagnostics = match &error {
-        ModuleClosureError::Frontend(worker) if worker.diagnostics().is_empty() => {
-            vec![Diagnostic::error(
-                worker.code(),
-                None,
-                worker.to_string(),
-                "verify the pinned Node.js runtime and exact-v4 TypeScript frontend",
-            )]
-        }
-        _ => error.diagnostics().to_vec(),
-    };
-    CommandFailure { kind: CommandFailureKind::Source, diagnostics }
-}
-
 fn request_error(message: impl Into<String>) -> CommandFailure {
     failure(
         CommandFailureKind::Request,
@@ -317,8 +303,6 @@ fn is_link_like(metadata: &fs::Metadata) -> bool {
 fn is_link_like(metadata: &fs::Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
-
-use crate::ModuleClosureError;
 
 #[cfg(test)]
 pub(crate) mod test_support;

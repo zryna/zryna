@@ -32,6 +32,12 @@ bundles; every manifest and artifact byte is hashed and compared. Rejected roots
 must produce the frozen diagnostics and no bundle. Task-owned bundles are retained
 outside the checkout before the same stem is reused for the next provider.
 
+For the rejected M2 bare import, `m2-module-rejection-v1.json` fixes the
+current diagnostic. The comparison checks the snapshot digest, source identity
+and historical guidance, then verifies the only change is the guidance text.
+Native, bootstrap and comparison runs must each return the complete updated
+diagnostic. All other cases retain the original expectations.
+
 ```text
 node --test tests/native-provider-public/registry.test.mjs tests/native-provider-public/worker.test.mjs
 node scripts/run-native-provider-public.mjs --cli /absolute/zryna --node /absolute/node --output /new/external/evidence --lane all

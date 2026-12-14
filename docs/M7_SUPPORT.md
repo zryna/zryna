@@ -1,6 +1,6 @@
-# M7 bounded generics candidate host and evidence matrix
+# M7 bounded generics host and evidence matrix
 
-This page describes the source-checkout #416 candidate, selected only by exact
+This page describes the source-checkout #416 profile, selected only by exact
 `--profile bounded-generics-v1`. It is a documentation table, not a new support-report
 schema or execution receipt. The [public profile reference](M7_PUBLIC_PROFILE.md) owns
 command and outcome details; [complete programs](M7_GETTING_STARTED.md) provide reproducible
@@ -13,11 +13,11 @@ and [ABI boundary](../spec/abi/GENERIC_VALUE_BOUNDARIES_V1.md) remain authoritat
 | --- | --- | --- |
 | Native-frontend `build` JavaScript/core Wasm | Admitted without Node | Admitted without Node |
 | Native-frontend `build native` or `build all` | Linux ELF relocatable object; no linker required | Same Linux ELF object; no Windows-native object claim |
-| JavaScript/core Wasm `run` | Explicit Node.js 22.22.1 | Explicit Node.js 22.22.1; hosted qualification pending |
+| JavaScript/core Wasm `run` | Explicit Node.js 22.22.1 | Explicit Node.js 22.22.1 |
 | Native `run` | Documented captured GNU toolchain/libc/loader contract | Rejected before target execution |
 | `run all` | All three target invocations prepared before execution | Rejected by native host admission |
-| Bootstrap/compare frontend | Explicit Node.js 22.22.1 and pinned bootstrap | Same frontend requirements; hosted qualification pending |
-| Template-only library with zero scalar exports | Build allowed; Run requires a scalar wrapper | Same source rule; hosted qualification pending |
+| Bootstrap/compare frontend | Explicit Node.js 22.22.1 and pinned bootstrap | Same frontend requirements |
+| Template-only library with zero scalar exports | Build allowed; Run requires a scalar wrapper | Same source rule |
 | Standalone package project / installed distribution | Excluded for this selector | Excluded for this selector |
 | Components, WASI command/server, foreign-library imports | Separate contracts; excluded for this selector | Separate contracts; excluded for this selector |
 
@@ -35,6 +35,11 @@ identities are distinct from engine errors, host signals, timeouts and malformed
 
 ## Qualification required for this candidate
 
+The [#416 completion record](https://github.com/zryna/zryna/issues/416#issuecomment-6412967762)
+reports the successful Linux and Windows checks for the tree merged in
+[#572](https://github.com/zryna/zryna/pull/572). The requirements below continue to apply
+to new candidates.
+
 | Evidence | Requirement and current disposition |
 | --- | --- |
 | Local Linux integration | Finite source, independent authority, target/fault/resource and public-route tests have run during development. Their exact revisions/commands/counts belong to retained receipts; this table is not an all-gates receipt. |
@@ -42,7 +47,7 @@ identities are distinct from engine errors, host signals, timeouts and malformed
 | Finite public packet | Required: 11 Linux tests; 12 Windows public tests + 3 portable-deep + 3 shared ignored ABI = 18. Exact nonzero names and summaries must match the checked registry; these numbers are obligations, not observed passes. |
 | Deep ownership/faults | Existing Linux same-seal JS/Wasm/native gates and separate Windows-only portable JS/Wasm extraction. Depths 0/1/8192/65536 are finite witnesses, not an additional source quota or a Windows native-run claim. |
 | Resource boundaries | Normal workspace owner tests plus shared ABI ignored controls: Linux preflight already includes them; Windows packet explicitly executes three. Exact/first-extra/overflow/retry evidence stays separate from source/runtime fault observations. |
-| Hosted Windows | Pending for the current candidate. No Linux result, test listing, cfg-disabled target or zero-test summary substitutes for actual Windows execution. |
+| Hosted Windows | The recorded #416 packet ran 18 tests on Windows. New candidates require their own Windows execution. |
 | Final integration | Both platform Rust receipts, Linux preflight, final canonical M0 aggregate and all branch-required checks must succeed for the tested source revision/tree. Pending, failed, ignored, cancelled and unrun checks remain explicit. |
 
 The six complete ordinary JavaScript String/Vec runtime frontier tests belong to
@@ -78,4 +83,4 @@ refresh is not execution qualification. This separate page does not add a suppor
 version, update immutable distributions, change
 #415 fixture digests, or authenticate a website/release publication. The
 [private continuation history](M7_GENERIC_CONTINUATION.md) remains a record of its original
-checkpoints. Current #416 completion and all-platform qualification are not asserted.
+checkpoints. The recorded #416 results do not qualify later revisions or additional platforms.

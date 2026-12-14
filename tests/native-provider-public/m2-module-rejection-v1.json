@@ -1,0 +1,14 @@
+{
+  "entrypoint": "tests/m2-fixtures/invalid/bare-import/main.zry",
+  "diagnostics": [
+    {
+      "code": "ZRYNA-F1103",
+      "guidance": "Check the selected profile's syntax and declarations. Use named imports and a typed local for grouped expressions. If the input is supported, verify the selected frontend.",
+      "message": "ZRYNA-F1103: frontend worker rejected a protocol request",
+      "primary": {
+        "kind": "global"
+      },
+      "severity": "error"
+    }
+  ]
+}

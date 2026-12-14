@@ -1,0 +1,119 @@
+import { reducedPart } from "./fraction.zry";
+
+function validTime(t: i32): bool {
+  if (t < 0) {
+    return false;
+  }
+  return t <= 20;
+}
+
+function validReading(t: i32, h: i32): bool {
+  if (validTime(t) === false) {
+    return false;
+  }
+  if (h < -3000) {
+    return false;
+  }
+  return h <= 3000;
+}
+
+// The cart starts at zero. Times are seconds and readings count half-centimetres.
+// -1 invalid, 0 impossible, 1 unique, 2 more than one possible model.
+export function fitStatus(t1: i32, h1: i32, t2: i32, h2: i32): i32 {
+  if (validReading(t1, h1) === false) {
+    return -1;
+  }
+  if (validReading(t2, h2) === false) {
+    return -1;
+  }
+  if (t1 === 0) {
+    if (h1 !== 0) {
+      return 0;
+    }
+  }
+  if (t2 === 0) {
+    if (h2 !== 0) {
+      return 0;
+    }
+  }
+  if (t1 === t2) {
+    if (h1 !== h2) {
+      return 0;
+    }
+    return 2;
+  }
+  if (t1 * t2 === 0) {
+    return 2;
+  }
+  return 1;
+}
+
+// Solve 2*t*v + t*t*a = h at both times using one signed scale.
+function scale(t1: i32, t2: i32): i32 {
+  const gap: i32 = t2 - t1;
+  return 2 * t1 * t2 * gap;
+}
+
+function scaledVelocity(t1: i32, h1: i32, t2: i32, h2: i32): i32 {
+  return h1 * t2 * t2 - h2 * t1 * t1;
+}
+
+function scaledAcceleration(t1: i32, h1: i32, t2: i32, h2: i32): i32 {
+  const change: i32 = t1 * h2 - t2 * h1;
+  return 2 * change;
+}
+
+function coefficient(t1: i32, h1: i32, t2: i32, h2: i32, velocity: bool, top: bool): i32 {
+  if (fitStatus(t1, h1, t2, h2) !== 1) {
+    return 0;
+  }
+  const d: i32 = scale(t1, t2);
+  if (velocity) {
+    return reducedPart(scaledVelocity(t1, h1, t2, h2), d, top);
+  }
+  return reducedPart(scaledAcceleration(t1, h1, t2, h2), d, top);
+}
+
+export function velocityNumerator(t1: i32, h1: i32, t2: i32, h2: i32): i32 {
+  return coefficient(t1, h1, t2, h2, true, true);
+}
+
+export function velocityDenominator(t1: i32, h1: i32, t2: i32, h2: i32): i32 {
+  return coefficient(t1, h1, t2, h2, true, false);
+}
+
+export function accelerationNumerator(t1: i32, h1: i32, t2: i32, h2: i32): i32 {
+  return coefficient(t1, h1, t2, h2, false, true);
+}
+
+export function accelerationDenominator(t1: i32, h1: i32, t2: i32, h2: i32): i32 {
+  return coefficient(t1, h1, t2, h2, false, false);
+}
+
+// Integrate in scaled half-centimetres. Convert to centimetres only at the end.
+function prediction(t1: i32, h1: i32, t2: i32, h2: i32, seconds: i32, top: bool): i32 {
+  if (fitStatus(t1, h1, t2, h2) !== 1) {
+    return 0;
+  }
+  if (validTime(seconds) === false) {
+    return 0;
+  }
+  let v: i32 = scaledVelocity(t1, h1, t2, h2);
+  const a: i32 = scaledAcceleration(t1, h1, t2, h2);
+  let position: i32 = 0;
+  let elapsed: i32 = 0;
+  while (elapsed < seconds) {
+    position = position + 2 * v + a;
+    v = v + a;
+    elapsed = elapsed + 1;
+  }
+  return reducedPart(position, 2 * scale(t1, t2), top);
+}
+
+export function positionNumerator(t1: i32, h1: i32, t2: i32, h2: i32, seconds: i32): i32 {
+  return prediction(t1, h1, t2, h2, seconds, true);
+}
+
+export function positionDenominator(t1: i32, h1: i32, t2: i32, h2: i32, seconds: i32): i32 {
+  return prediction(t1, h1, t2, h2, seconds, false);
+}

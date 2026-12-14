@@ -179,7 +179,8 @@ test('preview release policy is exported and keeps release-facing wording and bo
   ]) {
     const text = await readFile(path.join(compilerWorkspaceRoot, relative), 'utf8');
     assert(text.includes(statement), relative);
-    assert(text.includes('`v0.1.0` tag and pre-release are not yet published'), relative);
+    assert(text.includes('https://github.com/zryna/zryna/releases/tag/v0.1.0'), relative);
+    assert.doesNotMatch(text, /tag and pre-release are not yet published/, relative);
   }
   const policy = await readFile(path.join(compilerWorkspaceRoot, 'docs/DEVELOPER_PREVIEW.md'), 'utf8');
   for (const required of [
@@ -198,6 +199,26 @@ test('preview release policy is exported and keeps release-facing wording and bo
     'private security advisory channel',
   ]) assert(policy.includes(required), required);
   assert.match(policy, /does not publish a release, authorize a tag, or make work planned for M4 and later public/);
+});
+
+test('checkout guides distinguish the qualified generic profile from the preview releases', async () => {
+  const root = 'https://github.com/zryna/zryna';
+  for (const relative of [
+    'README.md', 'docs/GETTING_STARTED.md', 'docs/STATUS.md', 'docs/ROADMAP.md',
+    'docs/M7_SUPPORT.md', 'docs/M7_GENERIC_CONFORMANCE.md', 'docs/M7_GENERIC_CONTINUATION.md',
+  ]) {
+    const text = await readFile(path.join(compilerWorkspaceRoot, relative), 'utf8');
+    assert(text.includes(`${root}/issues/416#issuecomment-6412967762`), relative);
+    assert(text.includes('bounded-generics-v1'), relative);
+    assert.doesNotMatch(text, /(?:hosted )?(?:Windows )?qualification (?:is |remains )?pending/i, relative);
+  }
+  const roadmap = await readFile(path.join(compilerWorkspaceRoot, 'docs/ROADMAP.md'), 'utf8');
+  for (const release of ['v0.1.0', 'v0.2.3']) {
+    assert(roadmap.includes(`${root}/releases/tag/${release}`), release);
+  }
+  for (const issue of [418, 424, 425, 426, 427, 428]) {
+    assert(roadmap.includes(`${root}/issues/${issue}`), String(issue));
+  }
 });
 
 async function temporaryOutput() {

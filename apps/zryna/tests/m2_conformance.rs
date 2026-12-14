@@ -4,13 +4,18 @@
 
 use std::{
     collections::{BTreeMap, BTreeSet},
-    env, fs,
+    fs,
     path::{Path, PathBuf},
     process::{Command, Output},
     sync::atomic::{AtomicU64, Ordering},
 };
 
 use serde_json::{Value, json};
+
+#[path = "fixtures/cli_runtime.rs"]
+mod cli_runtime;
+#[path = "fixtures/module_rejection.rs"]
+mod module_rejection;
 
 static NEXT_CASE: AtomicU64 = AtomicU64::new(0);
 
@@ -58,26 +63,8 @@ fn registry() -> Value {
         .expect("M2 executable registry must be strict JSON")
 }
 
-fn zryna() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_zryna"))
-}
-
 fn node_executable() -> PathBuf {
-    let executable = if cfg!(windows) { "node.exe" } else { "node" };
-    let node = ["ZRYNA_TEST_NODE", "NODE"]
-        .into_iter()
-        .filter_map(env::var_os)
-        .map(PathBuf::from)
-        .chain(
-            env::var_os("PATH")
-                .into_iter()
-                .flat_map(|path| env::split_paths(&path).collect::<Vec<_>>())
-                .map(move |directory| directory.join(executable)),
-        )
-        .find(|path| path.is_file())
-        .expect("Node.js must be installed")
-        .canonicalize()
-        .expect("Node.js executable must canonicalize");
+    let node = cli_runtime::node_executable();
     let version = Command::new(&node).arg("--version").output().expect("Node probe must start");
     assert!(version.status.success());
     assert!(matches!(version.stdout.as_slice(), b"v22.22.1\n" | b"v22.22.1\r\n"));
@@ -86,7 +73,7 @@ fn node_executable() -> PathBuf {
 }
 
 fn run_command(workspace: &ConformanceWorkspace, arguments: &[String]) -> Output {
-    zryna()
+    Command::new(env!("CARGO_BIN_EXE_zryna"))
         .args(arguments)
         .arg("--root")
         .arg(&workspace.root)
@@ -235,6 +222,17 @@ fn m2_invalid_programs_are_target_independent_and_publish_no_bundle() {
     let mut workspace = ConformanceWorkspace::new();
     for fixture in registry["invalidCases"].as_array().expect("invalid cases") {
         let id = fixture["id"].as_str().expect("invalid id");
+        let mut expected = fixture["diagnostics"].clone();
+        if id == "bare-import" {
+            let current = module_rejection::snapshot();
+            assert_eq!(current["entrypoint"], fixture["entrypoint"]);
+            assert_eq!(
+                expected[0]["guidance"],
+                "verify the pinned Node.js runtime and TypeScript frontend, then retry"
+            );
+            expected[0]["guidance"] = current["diagnostics"][0]["guidance"].clone();
+            assert_eq!(expected, current["diagnostics"]);
+        }
         for target in ["javascript", "webassembly", "native", "all"] {
             let stem = workspace.stem(&format!("invalid_{id}_{target}"), "build");
             let arguments = vec![
@@ -265,7 +263,7 @@ fn m2_invalid_programs_are_target_independent_and_publish_no_bundle() {
                 .map(|diagnostic| diagnostic["code"].clone())
                 .collect::<Vec<_>>();
             assert_eq!(json!(codes), fixture["diagnosticCodes"]);
-            assert_eq!(response["diagnostics"], fixture["diagnostics"]);
+            assert_eq!(response["diagnostics"], expected);
             assert!(!workspace.bundle(&stem, "build").exists());
         }
     }

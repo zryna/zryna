@@ -1,32 +1,51 @@
 # Zryna
 
-The current #416 candidate adds explicit source-checkout `--profile bounded-generics-v1`,
-with syntax protocol v5 and a separate generic manifest. Start with the
-[complete M7 programs](docs/M7_GETTING_STARTED.md), [public reference](docs/M7_PUBLIC_PROFILE.md)
-and [candidate host/evidence matrix](docs/M7_SUPPORT.md). Hosted Windows qualification is
-pending; this local integration does not close #416 or change an immutable release.
+**[Zryna](https://zryna.com/)** (pronounced *ZREE-na*) is an experimental programming language with a
+compiler-owned frontend and three output paths. The same checked source can target
+JavaScript, core WebAssembly and Linux x86-64 native code.
 
-Current public M3 selection is `--profile data-ownership-v1`, using protocol v4 and manifest v3.
-See [the public M3 surface](docs/M3_PUBLIC_PROFILE.md) and [the beginner guide](docs/M3_GETTING_STARTED.md).
+- [Try a calculation in your browser](https://zryna.com/guides/motion/). Recover the
+  missing input in `2 + x = 4`, then work backward from the destination of a moving cart.
+- [Run programs from this checkout](docs/GETTING_STARTED.md). The [motion walkthrough](examples/motion/README.md)
+  includes typed [example data](examples/motion/cases.json) for checking answers.
+- [Solve a × x + b = c](examples/motion/LINEAR.md) over signed integers. Check your
+  answer in the [interactive lesson](https://zryna.com/guides/compute/).
+- [Use two readings](examples/motion/FIT.md) to find a cart's initial velocity and
+  acceleration as exact fractions. Predict the next position and check both inputs.
+- [Choose a download](https://github.com/zryna/zryna/releases/tag/v0.2.3) for the separate
+  experimental compiler preview. Check the [installation boundaries](docs/BETA_INSTALLATION.md)
+  before using a checkout example with an installed compiler.
 
-This change introduces the [bounded WASI command profile](docs/WASI_COMMAND_GETTING_STARTED.md)
-when integrated: one source file, empty grants or one explicit private environment key, and
-checkout or newly verified complete-installation execution. Its
-[review and integration record](docs/WASI_COMMAND_H1_REVIEW.md) tracks the remaining final checks.
-Existing immutable beta archives do not gain command support.
-The [bounded server profiles](docs/WASI_SERVER_STATUS_V1.md) introduce explicit source-checkout
-loopback status and separately approved one-read clock/status support at reviewed #401
-integration. Their [review record](docs/WASI_SERVER_REVIEW.md) retains the required final gates;
-whole-M4 conformance and publication remain #402.
-The component checkpoints below retain their historical implementation boundaries; they do not
-limit or independently expand the integrated public surface. M0–M2 remain unchanged.
+## What this checkout supports
 
-**Zryna** (pronounced *ZREE-na*) is developed at [zryna.com](https://zryna.com).
+Choose the smallest profile that covers your program. A target chooses the output
+format. A profile determines which source features you can use.
+
+| Start here | Profile on the command line | Try it |
+| --- | --- | --- |
+| Scalar functions | Omit `--profile` | [Add two numbers](docs/GETTING_STARTED.md#add-two-numbers) |
+| Modules, branches and loops | `--profile control-flow-v1` | [Find an initial velocity](examples/motion/README.md#work-backward-from-the-destination) |
+| Owned data and borrowing | `--profile data-ownership-v1` | [Work with structs](docs/M3_GETTING_STARTED.md) |
+| Bounded generics, Option and Result | `--profile bounded-generics-v1` | [Use a generic function](docs/M7_GETTING_STARTED.md) |
+
+The [M3 public surface](docs/M3_PUBLIC_PROFILE.md) uses protocol v4 and manifest v3.
+The [bounded generics profile](docs/M7_PUBLIC_PROFILE.md) uses protocol v5 and its own
+manifest. Only scalar entry points cross that host boundary. The [host matrix](docs/M7_SUPPORT.md)
+and [#416 qualification record](https://github.com/zryna/zryna/issues/416#issuecomment-6412967762)
+describe the tested source tree on Linux and Windows. Installed packages do not acquire
+this profile.
+
+The [bounded WASI command profile](docs/WASI_COMMAND_GETTING_STARTED.md) and
+[bounded server profiles](docs/WASI_SERVER_STATUS_V1.md) have separate capability limits.
+See the [M4 support matrix](docs/M4_SUPPORT.md) and the [closure record](https://github.com/zryna/zryna/issues/402).
+Earlier implementation checkpoints describe their own scope.
+
+## Preview releases
 
 Zryna v0.1.0 is an experimental, source-based Developer Preview. It is not
 production-ready. It provides the documented repository-local M1–M3 workflows; it does not
 include standalone binaries, package installation, or stable compatibility guarantees.
-The `v0.1.0` tag and pre-release are not yet published.
+The [`v0.1.0` source preview](https://github.com/zryna/zryna/releases/tag/v0.1.0) shipped on 12 September 2026.
 
 Its source syntax begins as a deliberately restricted TypeScript-compatible subset, while its
 semantics, typed intermediate representation, JavaScript output, WebAssembly output, and native

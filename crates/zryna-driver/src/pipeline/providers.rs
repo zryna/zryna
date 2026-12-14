@@ -4,6 +4,7 @@ use std::{cell::RefCell, time::Instant};
 
 use zryna_abi::ScalarValue;
 use zryna_diagnostics::Diagnostic;
+use zryna_frontend::WorkerFailure;
 use zryna_source::{NormalizedSourcePath, SourceFileInput, SourceMap};
 
 use super::{BuildInputs, CommandFailure, CommandFailureKind, CommandKind, RunInvocation};
@@ -12,6 +13,35 @@ use crate::provider_api::{
     ProviderSession, preparation_failure, request_failure,
 };
 use crate::source_session::{ModuleSourceRoot, ModuleSourceSession};
+
+// Both rejection and a malformed response use F1103. Only the failure category
+// distinguishes them. A rejection alone supplies no trusted token or source span.
+fn module_guidance(failure: WorkerFailure) -> &'static str {
+    match failure {
+        WorkerFailure::ProviderRejected => {
+            "Check the selected profile's syntax and declarations. Use named imports and a typed local for grouped expressions. If the input is supported, verify the selected frontend."
+        }
+        WorkerFailure::InvalidResponse => {
+            "Verify the selected frontend and its protocol version before retrying."
+        }
+        _ => "Check the selected frontend and any required runtime before retrying.",
+    }
+}
+
+pub(crate) fn module_closure_failure(error: &crate::ModuleClosureError) -> CommandFailure {
+    let diagnostics = match error {
+        crate::ModuleClosureError::Frontend(worker) if worker.diagnostics().is_empty() => {
+            vec![Diagnostic::error(
+                worker.code(),
+                None,
+                worker.to_string(),
+                module_guidance(worker.failure()),
+            )]
+        }
+        _ => error.diagnostics().to_vec(),
+    };
+    CommandFailure { kind: CommandFailureKind::Source, diagnostics }
+}
 
 pub(crate) fn execute(
     request: &ProviderBuildRequest,
@@ -172,7 +202,7 @@ fn dispatch<Source: ModuleSourceRoot>(
                 &*frontend,
                 Instant::now,
             )
-            .map_err(|error| super::module_closure_failure(&error))?;
+            .map_err(|error| module_closure_failure(&error))?;
             validate()?;
             super::control_flow::finish(
                 inputs,
@@ -204,7 +234,7 @@ fn ownership<Source: ModuleSourceRoot>(
     let frontend = session.frontend_v4()?;
     let closure =
         crate::ownership_closure::discover_with_clock(source, entrypoint, &*frontend, Instant::now)
-            .map_err(|error| super::module_closure_failure(&error))?;
+            .map_err(|error| module_closure_failure(&error))?;
     validate()?;
     let prepared = crate::ownership_pipeline::preparation::prepare_closure(
         inputs,
@@ -220,4 +250,31 @@ fn ownership<Source: ModuleSourceRoot>(
 
 fn source_failure(diagnostic: Diagnostic) -> CommandFailure {
     CommandFailure { kind: CommandFailureKind::Source, diagnostics: vec![diagnostic] }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WorkerFailure, module_closure_failure, module_guidance};
+    use crate::{CommandFailureKind, ModuleClosureError};
+    use zryna_frontend::WorkerError;
+
+    #[test]
+    fn guidance_distinguishes_rejection_from_invalid_protocol_data() {
+        let rejected = WorkerFailure::ProviderRejected;
+        let invalid = WorkerFailure::InvalidResponse;
+        assert_eq!(rejected.code(), invalid.code());
+        assert!(module_guidance(rejected).contains("typed local"));
+        assert!(module_guidance(invalid).contains("protocol version"));
+        assert!(!module_guidance(invalid).contains("syntax"));
+    }
+
+    #[test]
+    fn specific_worker_diagnostics_keep_their_code_and_guidance() {
+        let worker = WorkerError::provider_divergence();
+        let expected = worker.diagnostics().to_vec();
+        assert_eq!(expected[0].code(), "ZRYNA-F1107");
+        let failure = module_closure_failure(&ModuleClosureError::Frontend(worker));
+        assert_eq!(failure.kind, CommandFailureKind::Source);
+        assert_eq!(failure.diagnostics, expected);
+    }
 }

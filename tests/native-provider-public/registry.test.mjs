@@ -4,12 +4,38 @@ import {mkdtempSync,mkdirSync,copyFileSync,writeFileSync,readFileSync,rmSync,sym
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {loadRegistry,validateRegistry,repositoryRoot,acceptanceStatus,sha256} from './registry.mjs';
-import {bundleInventory} from './cli-parity.mjs';
+import {bundleInventory,currentDiagnostics} from './cli-parity.mjs';
 
 const registry=loadRegistry();
 function clone(){return structuredClone(registry);}
 function temporary(t){const path=mkdtempSync(join(tmpdir(),'zryna-public-native-registry-'));t.after(()=>rmSync(path,{recursive:true,force:true}));return path;}
 function retainedFixtureRoot(t){const root=temporary(t);for(const p of [...registry.registries,...registry.syntaxCorpusAuthority,registry.m3BuildOracle,registry.m1BuildOracle,registry.currentM1OwnerBinding,...JSON.parse(readFileSync(join(repositoryRoot,registry.currentM1OwnerBinding.path))).owners,registry.currentM3BuildAuthority.owner,...registry.currentM3BuildAuthority.cases.map(c=>c.snapshot),...registry.sources.map(c=>c.source)]){const target=join(root,p.path);mkdirSync(dirname(target),{recursive:true});copyFileSync(join(repositoryRoot,p.path),target);}return root;}
+
+test('only the reviewed advice differs for the rejected M2 bare import', () => {
+  const item = registry.cliBuildCases.find(row => row.id === 'm2-build:invalid/bare-import/main.zry');
+  const expected = currentDiagnostics(repositoryRoot, item);
+  assert.match(expected[0].guidance, /named imports/);
+  assert.match(expected[0].guidance, /typed local/);
+  assert.notEqual(item.diagnostics[0].guidance, expected[0].guidance);
+  for (const key of ['code', 'guidance', 'message', 'primary', 'severity', 'extra']) {
+    const changed = structuredClone(item);
+    changed.diagnostics[0][key] = 'altered';
+    assert.throws(() => currentDiagnostics(repositoryRoot, changed));
+  }
+  for (const other of registry.cliBuildCases.filter(row => row !== item)) {
+    assert.deepEqual(currentDiagnostics(repositoryRoot, other), other.diagnostics);
+  }
+});
+
+test('the current rejection cannot come from a changed snapshot of the same length', t => {
+  const root = temporary(t);
+  const path = 'tests/native-provider-public/m2-module-rejection-v1.json';
+  const item = registry.cliBuildCases.find(row => row.id === 'm2-build:invalid/bare-import/main.zry');
+  const original = readFileSync(join(repositoryRoot, path), 'utf8');
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), original.replace('typed local', 'other local'));
+  assert.throws(() => currentDiagnostics(root, item), /frozen input hash/);
+});
 
 test('frozen current sources include97 M3 roots and genuine unchanged69-root oracle',()=>{
  assert.equal(registry.sources.length,114);assert.equal(registry.sources.filter(c=>c.protocol===4).length,97);

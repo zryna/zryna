@@ -1,0 +1,62 @@
+function magnitude(value: i32): i32 {
+  if (value < 0) {
+    return -value;
+  }
+  return value;
+}
+
+// Both operands are nonnegative and step is positive.
+// Double only when the next chunk still fits inside the remainder.
+function split(value: i32, step: i32, wantRemainder: bool): i32 {
+  let left: i32 = value;
+  let groups: i32 = 0;
+  while (left >= step) {
+    let chunk: i32 = step;
+    let count: i32 = 1;
+    while (chunk <= left - chunk) {
+      chunk = chunk + chunk;
+      count = count + count;
+    }
+    left = left - chunk;
+    groups = groups + count;
+  }
+  if (wantRemainder) {
+    return left;
+  }
+  return groups;
+}
+
+function gcd(a: i32, b: i32): i32 {
+  let x: i32 = a;
+  let y: i32 = b;
+  while (y > 0) {
+    const remainder: i32 = split(x, y, true);
+    x = y;
+    y = remainder;
+  }
+  return x;
+}
+
+// The motion bounds keep both magnitudes representable. For direct callers,
+// a zero denominator or an unrepresentable magnitude yields the pair 0/0.
+export function reducedPart(value: i32, scale: i32, numerator: bool): i32 {
+  const n: i32 = magnitude(value);
+  const d: i32 = magnitude(scale);
+  if (n < 0) {
+    return 0;
+  }
+  if (d <= 0) {
+    return 0;
+  }
+  const factor: i32 = gcd(n, d);
+  if (numerator) {
+    const top: i32 = split(n, factor, false);
+    const negative: bool = value < 0;
+    const flip: bool = scale < 0;
+    if (negative !== flip) {
+      return -top;
+    }
+    return top;
+  }
+  return split(d, factor, false);
+}

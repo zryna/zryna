@@ -10,8 +10,9 @@ about missing backends or public admission describe those checkpoints, not the c
 [current conformance obligations](M7_GENERIC_CONFORMANCE.md#current-416-candidate-evidence).
 It uses a new execution authority, explicit `bounded-generics-v1`, protocol v5 and a separate
 generic manifest; no old Copy/private seal or `DataOwnershipV1` conversion grants admission.
-Hosted Windows qualification and final tested-revision/tree evidence remain pending. These
-links do not retroactively qualify any historical checkpoint or close #416.
+The [#416 completion record](https://github.com/zryna/zryna/issues/416#issuecomment-6412967762)
+links the qualified Linux and Windows results to the integrated tree. Earlier checkpoints
+retain their original verification status.
 
 ## Historical cloud continuation checkpoint
 

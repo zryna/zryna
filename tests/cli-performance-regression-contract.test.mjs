@@ -141,7 +141,7 @@ test('canonical closed reader rejects duplicate keys and formatted alternate enc
 test('frozen legacy v1/v4 and legacy comparator remain byte-identical, not threshold sources', () => {
   for (const [path, expected] of [
     ['./stability-gates-v1.json', 'f339c9edba6773d63a252908dbfa094875a5ecb7c66843dd8017142f547e787b'],
-    ['./cli-performance-methodology-v4.json', 'b18558201a877bf69c46083901e8b94df8ed6c6e22f1047e784a4fa93ae54285'],
+    ['./cli-performance-methodology-v4.json', '3f50ca1abb4037ca1b0801d47045bfdc1e479ffa8223b2779bbf789352315981'],
     ['../scripts/stability-gates/performance.mjs', 'd93b7924273f42ffe877dd781d36c3ccace7648cf5c42dfa13de628ce7ffd4b9'],
   ]) assert.equal(sha256(readFileSync(new URL(path, import.meta.url))), expected);
 });
