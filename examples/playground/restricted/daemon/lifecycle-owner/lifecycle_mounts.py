@@ -61,7 +61,10 @@ def resolve(text, cid, host_text, docker_root):
     roots = [row for row in host if row[1][4] == '/']
     require(len(roots) == 1, 'sole native host root')
     _, root, filesystem = roots[0]
-    require(root[3] == '/' and filesystem[:2] == ['ext4', '/dev/root']
+    # The mapped source has been observed only on this device. Preserve its original
+    # label for the three matching file mounts and the returned backing evidence.
+    known_source = filesystem[1] == '/dev/root' or (filesystem[1], root[2]) == ('/dev/mapper/cow-root', '252:0')
+    require(root[3] == '/' and filesystem[0] == 'ext4' and known_source
             and re.fullmatch('[0-9]+:[0-9]+', root[2])
             and 'rw' in root[5].split(',') and 'ro' not in root[5].split(','),
             'observed unrebased native ext4 root backing')
