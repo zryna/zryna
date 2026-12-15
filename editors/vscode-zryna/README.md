@@ -57,6 +57,11 @@ Open the edited project's folder and a `.zry` file. Use **Format Document**, **F
 fresh connection. Range formatting accepts complete functions only and never expands a selection.
 Formatting has one canonical two-space/LF style. Comments and token spellings remain unchanged.
 
+On a normal disconnect the client waits for the server to acknowledge shutdown, sends
+`exit` and closes its input. It allows up to two seconds for the server to finish removing
+its private tooling files before requesting termination. A rejected shutdown or broken
+connection still triggers immediate termination.
+
 ## Real extension-host acceptance
 
 The opt-in Windows desktop acceptance harness launches VS Code 1.138.0 through

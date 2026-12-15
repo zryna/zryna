@@ -97,14 +97,55 @@ test('malformed and oversized frames stop the process and reject all pending wor
   }
 });
 
-test('graceful shutdown sends exit and leaves no pending requests', async () => {
+test('shutdown flushes exit and waits for server cleanup without killing the child', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  let written = '';
+  f.child.stdin.on('data', bytes => { written += bytes.toString(); });
+  const pending = f.connection.request('format', {});
+  const rejected = assert.rejects(pending, /Connection closed/);
+  const stopping = f.connection.stop();
+  let finished = false;
+  const repeated = f.connection.stop().then(() => { finished = true; });
+  f.child.stdout.write(frame({ id: 2, result: null }));
+  await rejected;
+  assert.equal(f.child.stdin.writableEnded, true);
+  assert.deepEqual([...written.matchAll(/"method":"([^"]+)"/g)].map(match => match[1]),
+    ['format', 'shutdown', 'exit']);
+  assert.equal(finished, false);
+  assert.equal(f.child.killed, undefined);
+  f.child.emit('exit', 0, null);
+  await Promise.all([stopping, repeated]);
+  t.mock.timers.tick(35001);
+  assert.equal(f.child.killed, undefined);
+  assert.equal(f.connection.closed, true);
+  assert.equal(f.connection.pending.size, 0);
+  assert.deepEqual(f.errors, []);
+});
+
+test('a server that ignores exit is terminated after a bounded grace period', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture();
   const stopping = f.connection.stop();
   f.child.stdout.write(frame({ id: 1, result: null }));
+  await Promise.resolve();
+  t.mock.timers.tick(1999);
+  assert.equal(f.child.killed, undefined);
+  t.mock.timers.tick(1);
   await stopping;
-  assert.equal(f.connection.closed, true);
-  assert.equal(f.connection.pending.size, 0);
   assert.equal(f.child.killed, true);
+  assert.equal(f.child.listenerCount('exit'), 1);
+  assert.deepEqual(f.errors, []);
+});
+
+test('rejected shutdown still terminates the child immediately', async () => {
+  const f = fixture();
+  const stopping = f.connection.stop();
+  f.child.stdout.write(frame({ id: 1, error: { code: -32600 } }));
+  await assert.rejects(stopping, /rejected/);
+  assert.equal(f.connection.closed, true);
+  assert.equal(f.child.killed, true);
+  assert.equal(f.connection.pending.size, 0);
 });
 
 test('cancellation during registration never sends the cancelled request', async () => {
