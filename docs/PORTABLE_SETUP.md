@@ -26,11 +26,17 @@ macOS, remote/virtual workspaces and native Windows program output are unsupport
 
 ## Verify before running anything
 
-Obtain the candidate archive, its SHA-256, and the SHA-256 of `setup.json` through the reviewed
-candidate handoff. Check the exact archive hash **before extraction or execution**:
+Two builds can share a candidate version and filename. Ask the reviewer for the target,
+`sourceCommit`, `sourceTree` and **two separate SHA-256 values** for the exact build you
+will test. Keep each build in its own directory. The archive hash covers the download.
+The `setup.json` hash covers the manifest and is the value to pass to `--digest`.
+
+From the download directory, run the command for your platform. Compare all 64 hex digits
+with the reviewed **archive** hash. If either value is missing or differs, stop before
+extraction and ask the reviewer to check the handoff.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\zryna-setup-0.1.0-candidate.3-x86_64-pc-windows-msvc.zip
+(Get-FileHash -Algorithm SHA256 -LiteralPath .\zryna-setup-0.1.0-candidate.3-x86_64-pc-windows-msvc.zip).Hash
 ```
 
 ```sh
@@ -51,6 +57,28 @@ core WebAssembly, scalar or bounded M2 editor capabilities.
 
 Use full absolute paths with ordinary directories, without symlinks, junctions or Windows 8.3
 short-name aliases. The verifier rejects noncanonical paths rather than following redirects.
+
+### Check the extracted manifest
+
+From the extracted directory containing `setup.json`, calculate its SHA-256 before running
+either installer. Use the command for your platform.
+
+```powershell
+(Get-FileHash -Algorithm SHA256 -LiteralPath .\setup.json).Hash
+```
+
+```sh
+sha256sum setup.json
+```
+
+Compare the result with the **manifest** hash supplied by the reviewer. After a match,
+open `setup.json` as text. Compare `target`, `sourceCommit` and `sourceTree` with the same
+handoff. The separate `compilerSource` identifies the bundled compiler. This setup should
+say `"status": "review-candidate"` and `"productionAdmission": "forbidden"`.
+
+If any check fails, stop, mark installation as blocked and report which field differed.
+Never replace an expected digest with the value you calculated. Keep your previous
+installation and profile intact.
 
 ## Windows installation
 
