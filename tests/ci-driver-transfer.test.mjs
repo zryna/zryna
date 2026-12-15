@@ -1,3 +1,4 @@
+import './ci-portable-routing.test.mjs';
 // Pure workflow declaration controls. Never starts Cargo, a compiler, a guest or CI.
 import './ci-m7-transfer.test.mjs';
 import assert from 'node:assert/strict';

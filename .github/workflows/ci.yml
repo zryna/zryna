@@ -23,17 +23,30 @@ jobs:
   portable-setup:
     name: portable setup
     needs: [route-contracts, m0]
-    if: needs.route-contracts.outputs.distribution_release == 'true'
+    if: ${{ !cancelled() && needs.route-contracts.result == 'success' && needs.route-contracts.outputs.distribution_release == 'true' && needs.m0.result == 'success' }}
     uses: ./.github/workflows/portable-setup.yml
 
   m6-installed-editor:
     name: m6 installed editor
     needs: [route-contracts, portable-setup]
-    if: needs.route-contracts.outputs.distribution_release == 'true'
+    if: ${{ !cancelled() && needs.route-contracts.result == 'success' && needs.route-contracts.outputs.distribution_release == 'true' && needs.portable-setup.result == 'success' }}
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/m6-installed-editor.yml
+
+  portable-results:
+    name: portable verification results
+    needs: [route-contracts, m0, portable-setup, m6-installed-editor]
+    if: ${{ !cancelled() && needs.route-contracts.result == 'success' && needs.route-contracts.outputs.distribution_release == 'true' && needs.m0.result == 'success' }}
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - env:
+          SETUP_RESULT: ${{ needs.portable-setup.result }}
+          EDITOR_RESULT: ${{ needs.m6-installed-editor.result }}
+        run: test "$SETUP_RESULT" = success && test "$EDITOR_RESULT" = success
 
   fast-contracts:
     name: fast contract checks

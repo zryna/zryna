@@ -1,5 +1,5 @@
 // Independent reviewed authorities. Regenerate only after explicit source/contract review.
-export const expectedRegistrySha256 = "6391180fb796b8ee72fad364ea02b98a1dad7134059edc133709fd805ce8047d";
+export const expectedRegistrySha256 = "a0476e674c46c0946b1718757f2b48c28f786309d51304165549f376f9738931";
 export const expectedSchemaSha256 = "3439899abc8dbed8a41e0bf414d9e85a3a382482b08745494b91636de048bd1f";
 export const maximumRegistryBytes = 512 * 1024;
 export const maximumSourceBytes = 2 * 1024 * 1024;
@@ -10,7 +10,7 @@ export const sectionSha256 = Object.freeze({
   "scope": "2ec67fcde9731a4cc3823081bf846ffae357a5e3d429cc2bc13575714a4e5b12",
   "toolchains": "ade7c8be33b6411bc2b29d39c179e7eac916311b076e8ed5dd1fdf35cc024087",
   "foundations": "10f39f299594cd4640c74d84d8e3d16a73c39ae560be360619c2be3b2b050500",
-  "sources": "3d196e6b9057e86c5a0a1e915963fb9d510a5d40e155e1755f2aea8ef50cb6b8",
+  "sources": "7b1ad6516326e738604e68d39da0744df2c1a7ebf19ab6bf1e1135083abbf173",
   "rows": "931ca74ce7ae375dc7d5175a6ffe1686ca97ed8c7bb5613fe9c242dc7536c93f",
   "cases": "6b30c4685f672602e93c6fbb690244280e2d17a8fe4d2b4aacd351c818e133c0",
   "gates": "d6179ed95040788b03c2f3af080a6f0655970c9c1e42a1c58bda3da0d4cc6d76",
