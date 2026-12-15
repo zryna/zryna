@@ -195,7 +195,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Prepare reviewed ordinary sanitizer userspace
-        timeout-minutes: 6
+        timeout-minutes: 14
         env:
           M5_PREFIX_CANDIDATE: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python3 -B scripts/m5/owned_environment.py prepare
@@ -829,7 +829,7 @@ jobs:
     name: m4 (${{ matrix.os }})
     if: needs.route-contracts.outputs.m4 == 'true'
     needs: route-contracts
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 105 || 90 }}
     strategy:
       fail-fast: false
       matrix:

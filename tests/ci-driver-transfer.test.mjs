@@ -14,7 +14,7 @@ test('the runner keeps the prefix observation and the isolated five-minute runti
   assert.deepEqual(doc.errors, []);
   const current = doc.toJS(), before = structuredClone(current);
   const suffix = current.jobs.preflight.steps.slice(-5);
-  assert.deepEqual(suffix.map(step => step['timeout-minutes']), [5, undefined, 6, 5, undefined]);
+  assert.deepEqual(suffix.map(step => step['timeout-minutes']), [5, undefined, 14, 5, undefined]);
   assert.match(suffix[0].run, /collect_ordinary_sanitizer_prefix\.py/u);
   assert.equal(suffix[2].run, 'python3 -B scripts/m5/owned_environment.py prepare');
   assert.equal(suffix[3].run, 'python3 -B scripts/m5/owned_environment.py execute');
@@ -165,4 +165,27 @@ test('each remaining job retains its exact independent SQLite prerequisite', () 
       steps => { steps[8]['continue-on-error'] = true; },
     ]) rejects(w => change(w.jobs[owner].steps));
   }
+});
+
+test('only Windows M4 gets extra host time and only setup gets the larger preparation window', () => {
+  const text = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const current = parseDocument(text).toJS();
+  const setup = job => job.steps.find(step => step.name === 'Prepare reviewed ordinary sanitizer userspace');
+  assert.equal(current.jobs['m4-platform']['timeout-minutes'], "${{ matrix.os == 'windows-latest' && 105 || 90 }}");
+  assert.equal(current.jobs.preflight['timeout-minutes'], 40);
+  assert.equal(setup(current.jobs.preflight)['timeout-minutes'], 14);
+  assert.equal(current.jobs.preflight.steps.at(-2)['timeout-minutes'], 5);
+  for (const mutate of [
+    jobs => { jobs['m4-platform']['timeout-minutes'] = 105; },
+    jobs => { jobs['m4-platform']['timeout-minutes'] = "${{ matrix.os == 'ubuntu-latest' && 105 || 90 }}"; },
+    jobs => { delete jobs['m4-platform']['timeout-minutes']; },
+    jobs => { setup(jobs.preflight)['timeout-minutes'] = 15; },
+    jobs => { jobs.preflight.steps.at(-2)['timeout-minutes'] = 14; },
+    jobs => { jobs.preflight['timeout-minutes'] = 50; },
+  ]) {
+    const changed = structuredClone(current);
+    mutate(changed.jobs);
+    assert.throws(() => withoutDriverTransfer(changed));
+  }
+  assert.throws(() => withoutDriverTransferText(text.replace('105 || 90', '105 || 105')));
 });
