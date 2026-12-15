@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync, spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, renameSync, copyFileSync, existsSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, renameSync, copyFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
@@ -180,6 +180,8 @@ try {
   writeFileSync(join(m3Project, 'math.zry'), m3ImportBytes);
   await m3Connection.stop();
 }
+// Each installed server has exited and must have reclaimed its own private stage.
+assert.deepEqual(readdirSync(env.TMPDIR).filter(name => name.startsWith('.zryna-tooling-')), []);
 assert.equal(hash(readFileSync(join(project, 'main.zry'))), sourceHash);
 assert.equal(hash(readFileSync(join(project, 'control-flow.zry'))), m2SourceHash);
 assert.equal(hash(readFileSync(join(m3Project, 'main.zry'))), m3SourceHash);

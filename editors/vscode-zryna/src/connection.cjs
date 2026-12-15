@@ -5,6 +5,7 @@ const { isAbsolute } = require('node:path');
 const { TextDecoder } = require('node:util');
 
 const MAX_FRAME = 16 * 1024 * 1024;
+const EXIT_GRACE_MS = 2000;
 
 class Connection {
   constructor(config, onNotification, onFailure, launch = spawn) {
@@ -116,17 +117,43 @@ class Connection {
     this.onFailure(error);
   }
 
-  async stop() {
+  stop() {
+    this.stopping ??= this.shutdown();
+    return this.stopping;
+  }
+
+  async shutdown() {
     if (this.closed) return;
+    let sentExit = false;
     try {
       await this.request('shutdown', null);
       this.notify('exit', null);
+      sentExit = true;
     } finally {
-      this.closed = true;
-      for (const entry of [...this.pending.values()]) entry.finish(new Error('Connection closed.'));
-      this.child.stdin.end();
-      this.child.kill();
+      if (!this.closed) {
+        this.closed = true;
+        for (const entry of [...this.pending.values()]) entry.finish(new Error('Connection closed.'));
+        if (sentExit) await this.waitForExit();
+        else this.child.kill();
+      }
     }
+  }
+
+  waitForExit() {
+    // The server releases its private tooling files as it exits.
+    return new Promise(resolve => {
+      const exited = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        this.child.off('exit', exited);
+        this.child.kill();
+        resolve();
+      }, EXIT_GRACE_MS);
+      this.child.once('exit', exited);
+      this.child.stdin.end();
+    });
   }
 }
 
