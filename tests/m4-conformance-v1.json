@@ -2339,8 +2339,8 @@
     },
     {
       "path": "scripts/m4/publication-workflows.mjs",
-      "bytes": 6915,
-      "sha256": "2a677ee1d1fedc8991d7eeca6ecc1245d244521234153911c7a3ad83c67fc7a0"
+      "bytes": 7976,
+      "sha256": "2c9569c4e1615fb333e40a622a91a3edb9a389c558f93ea69d27ebe9c1a3c934"
     },
     {
       "path": "scripts/m4/registry-files.mjs",
@@ -2554,8 +2554,8 @@
     },
     {
       "path": "tests/m4-publication.test.mjs",
-      "bytes": 13229,
-      "sha256": "4be7de6a0ecc95f6974c71b95619369fac7ded2d69afffce9d70fc7353c7d3e3"
+      "bytes": 15508,
+      "sha256": "591fd5bb12cbf4c67c448e611b67da81c4e35747d122b15eac22cbb13d7d41d7"
     },
     {
       "path": "tests/m4-quantitative.test.mjs",
