@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { parseDocument } from 'yaml';
 
 const setupText = `      - name: Prepare reviewed ordinary sanitizer userspace
-        timeout-minutes: 6
+        timeout-minutes: 14
         env:
           M5_PREFIX_CANDIDATE: \${{ github.event.pull_request.head.sha || github.sha }}
         run: python3 -B scripts/m5/owned_environment.py prepare
 `;
 const setup = {
   name: 'Prepare reviewed ordinary sanitizer userspace',
-  'timeout-minutes': 6,
+  'timeout-minutes': 14,
   env: { M5_PREFIX_CANDIDATE: '${{ github.event.pull_request.head.sha || github.sha }}' },
   run: 'python3 -B scripts/m5/owned_environment.py prepare',
 };

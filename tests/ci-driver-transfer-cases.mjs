@@ -1,3 +1,4 @@
+import { withoutPortableRouting, withoutPortableRoutingText } from './ci-portable-routing-cases.mjs';
 import { withoutOrdinaryEnvironment, withoutOrdinaryEnvironmentText } from './ci-ordinary-environment-cases.mjs';
 import { withoutM7Transfer, withoutM7TransferText } from './ci-m7-transfer-cases.mjs';
 import { withoutDeadlineEvidence, withoutDeadlineEvidenceText } from './ci-deadline-evidence-cases.mjs';
@@ -76,8 +77,30 @@ function acyclic(jobs) {
   }
   for (const id of Object.keys(jobs)) visit(id);
 }
+const m4HostBudget = "${{ matrix.os == 'windows-latest' && 105 || 90 }}";
+
+function withoutM4HostBudget(candidate) {
+  if (!Object.hasOwn(candidate.jobs, 'm7-platform')) return candidate;
+  const copy = structuredClone(candidate);
+  const core = copy.jobs['m4-platform'];
+  assert.equal(core['timeout-minutes'], m4HostBudget, 'reviewed M4 host budget');
+  core['timeout-minutes'] = 90;
+  return copy;
+}
+
+function withoutM4HostBudgetText(text) {
+  assert(typeof text === 'string' && Buffer.byteLength(text) <= 512 * 1024);
+  const doc = parseDocument(text, { uniqueKeys: true });
+  assert.deepEqual(doc.errors, []);
+  withoutM4HostBudget(doc.toJS());
+  const line = '    timeout-minutes: ' + m4HostBudget + '\n';
+  assert.equal(text.split(line).length, 2);
+  return text.replace(line, '    timeout-minutes: 90\n');
+}
+
 export function withoutDriverTransfer(candidate) {
-  const original = withoutM7Transfer(withoutDeadlineEvidence(withoutOrdinaryEnvironment(candidate)));
+  candidate = withoutM4HostBudget(candidate);
+  const original = withoutM7Transfer(withoutDeadlineEvidence(withoutOrdinaryEnvironment(withoutPortableRouting(candidate))));
   const rust = original.jobs.rust, m2 = original.jobs['m2-platform'], m0 = original.jobs.m0;
   if (Object.hasOwn(rust, 'env')) {
     assert.deepEqual(rust.env, HOST_DEBUG_PROFILE, 'only reviewed Linux host debug profile');
@@ -121,7 +144,8 @@ function editJob(text, id, edit) {
   return text.slice(0, start) + edit(text.slice(start, end)) + text.slice(end);
 }
 export function withoutDriverTransferText(text) {
-  text = withoutM7TransferText(withoutDeadlineEvidenceText(withoutOrdinaryEnvironmentText(text)));
+  text = withoutM4HostBudgetText(text);
+  text = withoutM7TransferText(withoutDeadlineEvidenceText(withoutOrdinaryEnvironmentText(withoutPortableRoutingText(text))));
   assert(typeof text === 'string' && Buffer.byteLength(text) <= 512 * 1024);
   const parsed = parseDocument(text, { uniqueKeys: true }); assert.deepEqual(parsed.errors, []);
   withoutDriverTransfer(parsed.toJS()); // once at the raw-reader boundary, before old projections

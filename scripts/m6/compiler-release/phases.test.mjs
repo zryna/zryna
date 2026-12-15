@@ -90,7 +90,8 @@ async function admissionApi(f,privateFailure='403'){
     captures.push({method:'GET',path,status:200,data:bytes(data)});return data;
   };
   const api={request,captures,asset:async()=>privateFailure==='wrong-packet'?Buffer.from('WRONG PRIVATE PACKET'):f.packet};
-  inventory=await expectedJobs(repo,api,source);assert.equal(inventory.jobs.length,44);
+  inventory=await expectedJobs(repo,api,source);assert.equal(inventory.jobs.length,45);
+  assert.equal(inventory.jobs.filter(job=>job.name==='portable verification results').length,1);
   assert.deepEqual(inventory.jobs.filter(job=>job.name.startsWith('m7 generic (')).map(job=>job.name).sort(),
     ['m7 generic (ubuntu-latest)','m7 generic (windows-latest)']);
   calls.length=0;captures.length=0;

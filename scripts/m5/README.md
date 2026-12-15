@@ -28,7 +28,11 @@ Changing the runner label alone cannot select the reviewed inputs.
    still checks the workflow identity, source tree, exact material bytes and
    compiler inputs before executing a freshly compiled product. The original
    five-minute runtime limit and upload policy apply. Setup has a separate
-   six-minute limit inside the existing 40-minute job.
+   14-minute ceiling inside the existing 40-minute job. It covers the pinned
+   snapshot download, image build and private compilation. A slow download
+   can use the available job time without restarting the compiler checks.
+   The runtime still has its own five-minute limit. Failed preparation blocks
+   execution and cannot produce a passing observation.
 4. Match the checkout and candidate in the result to the workflow before
    accepting it. Paths beneath `/workspace`, `/scratch` and `/evidence` in
    runtime observations are inside the container. Runner image fields identify

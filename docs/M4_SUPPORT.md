@@ -1,7 +1,7 @@
 # Fixed public M4 support contract
 
 This page and `zryna support --json` project one checked registry. The registry SHA-256 is
-`6391180fb796b8ee72fad364ea02b98a1dad7134059edc133709fd805ce8047d`. The matrix defines six bounded modes on the two
+`8d1bb55afe4468a670c06588fa61a191bbb693b50cef85f5d802629b595cf153`. The matrix defines six bounded modes on the two
 exact hosted contracts below. It is a static contract, not authenticated execution or publication.
 Proof mappings and source limits are requirements; their presence does not show that tests ran.
 The complete canonical JSON below is the authority for every row, identity, limit and exclusion.
@@ -74,7 +74,7 @@ zryna.m4.support.v1:begin
 {
   "schema": "zryna.m4.support.v1",
   "authority": "static-contract",
-  "registrySha256": "6391180fb796b8ee72fad364ea02b98a1dad7134059edc133709fd805ce8047d",
+  "registrySha256": "8d1bb55afe4468a670c06588fa61a191bbb693b50cef85f5d802629b595cf153",
   "authenticatedEvidence": "not-evaluated",
   "toolchains": {
     "rust": "1.97.1",
@@ -3327,8 +3327,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": ".github/workflows/ci.yml",
-      "bytes": 39972,
-      "sha256": "e4cc54b6613909186e2bc5f1739b96d4c3d9dfdaf0d88f2867f498ece49f279e"
+      "bytes": 40829,
+      "sha256": "7eef8bd148d3bf85bf325fcd3546312efec47bd3126634a5d8bba49e1f77f92b"
     },
     {
       "path": ".github/workflows/documentation.yml",
@@ -5372,8 +5372,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "scripts/m4/publication-workflows.mjs",
-      "bytes": 6915,
-      "sha256": "2a677ee1d1fedc8991d7eeca6ecc1245d244521234153911c7a3ad83c67fc7a0"
+      "bytes": 7976,
+      "sha256": "2c9569c4e1615fb333e40a622a91a3edb9a389c558f93ea69d27ebe9c1a3c934"
     },
     {
       "path": "scripts/m4/registry-files.mjs",
@@ -5587,8 +5587,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "tests/m4-publication.test.mjs",
-      "bytes": 13229,
-      "sha256": "4be7de6a0ecc95f6974c71b95619369fac7ded2d69afffce9d70fc7353c7d3e3"
+      "bytes": 15508,
+      "sha256": "591fd5bb12cbf4c67c448e611b67da81c4e35747d122b15eac22cbb13d7d41d7"
     },
     {
       "path": "tests/m4-quantitative.test.mjs",
