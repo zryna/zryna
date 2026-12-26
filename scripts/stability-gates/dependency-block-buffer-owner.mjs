@@ -13,8 +13,8 @@ const CHECKSUM = '3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a
 const PROBE = 'tests/dependency-audit/block-buffer-owner.rs';
 const SELF = 'scripts/stability-gates/dependency-block-buffer-owner.mjs';
 const PROBE_SHA = '0c5b8fd9c0eea321d89c921ec185e44627238b7af31d9e2a54268102f1801a6d';
-const INPUTS = [['Cargo.toml', 3389, '0f10942effe1bcc6d1a80648a1ea821853687fcc1fed7833ce979dcdac31bd98'],
-  ['Cargo.lock', 52112, 'b06c18a56670651db61d61ce6968f0cdf5c959e65be11f894de353a46a0fd82d']];
+const INPUTS = [['Cargo.toml', 3389, '5dbdf3f8cbfffbe20f5a133c2ab0160751b5648fa6862ff13f03e3f964600234'],
+  ['Cargo.lock', 52112, '6e11f4f5ef56481f706393d9ce76eafd1b9406e90c5eadb67a770386d9aca599']];
 const SOURCES = [SELF, PROBE, 'scripts/stability-gates/process.mjs', 'scripts/stability-gates/input.mjs',
   'scripts/stability-gates/release-build-input.mjs', 'scripts/stability-gates/interruption.mjs',
   'scripts/stability-gates/linux-tree.mjs'];

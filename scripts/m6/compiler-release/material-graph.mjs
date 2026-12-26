@@ -1,4 +1,5 @@
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+// Cargo recorded these paths on the Linux build host, including when replayed on Windows.
+import { dirname, isAbsolute, relative, resolve } from 'node:path/posix';
 import { bytes, portablePath, requireValue, sha256 } from '../../distribution/canonical.mjs';
 import { compilerLockPackages, identity, REGISTRY } from './material-lock.mjs';
 import { compilerTargetMatches, COMPILER_TARGET } from './material-target.mjs';
