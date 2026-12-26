@@ -23,6 +23,22 @@ test('lifecycle selection uses the pinned current security record for patched co
     assert.notEqual(selectLifecycleCrates(fixture(name, version)).external[0].pin.crateSha256, '0'.repeat(64));
   }
 });
+test('the Linux dependency record keeps canonical source and cache paths on either review host', () => {
+  const value = fixture();
+  const selected = selectLifecycleCrates(value);
+  assert.equal(selected.external[0].cacheRoot, '/synthetic-cache/wasmtime-48.0.12');
+  for (const root of ['C:/synthetic-source', '/synthetic-source/.', '//synthetic-source']) {
+    const invalid = fixture();
+    invalid.sourceRoot = invalid.metadata.workspace_root = root;
+    assert.throws(() => selectLifecycleCrates(invalid), /metadata source root/);
+  }
+  const outside = fixture();
+  outside.metadata.packages[0].manifest_path = '/other/apps/zryna-playground-compiler/Cargo.toml';
+  assert.throws(() => selectLifecycleCrates(outside));
+  const substituted = fixture();
+  substituted.metadata.packages[1].manifest_path = 'C:/synthetic-cache/wasmtime-48.0.12/Cargo.toml';
+  assert.throws(() => selectLifecycleCrates(substituted), /registry path/);
+});
 test('lifecycle rejects stale or substituted locks and unknown crate versions', () => {
   const value = fixture();
   assert.throws(() => selectLifecycleCrates({ ...value, cargoLock: Buffer.concat([value.cargoLock, Buffer.from('\n')]) }), /exact lock/);
