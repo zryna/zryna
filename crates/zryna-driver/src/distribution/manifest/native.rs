@@ -10,7 +10,7 @@ pub(super) const RECIPE_FORMAT: &str = "zryna.native-distribution-recipe.v2";
 pub(super) const RECIPE_SHA256: &str =
     "fbc5eb291f8e878e07d3385f5a17c4f29d4bf1542c8ca5f918dea9514702416e";
 const SECURITY_RECIPE_SHA256: &str =
-    "ec99484dea7184577f6d632a601a5653b52c3adba90b36022fbb1ee1aa38d8a9";
+    "df0a388bf881108c2c8370e2606d3a24b8f63cac07878b8c10c008766bbb2081";
 const TEXT: [&str; 5] = ["LICENSE", "NOTICE", "README.md", "SUPPORT.md", "VERSION"];
 const REQUIRED: [&str; 7] = [
     "LICENSE",

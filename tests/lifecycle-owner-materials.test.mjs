@@ -6,7 +6,7 @@ import { selectLifecycleCrates, captureLifecycleCrates } from '../scripts/stabil
 import { securityNativeRecipe } from '../scripts/distribution/rust-security-materials.mjs';
 import { sha256 } from '../scripts/distribution/canonical.mjs';
 
-function fixture(name = 'wasmtime', version = '48.0.11') {
+function fixture(name = 'wasmtime', version = '48.0.12') {
   const { metadata, sourceRoot } = graphFixture();
   metadata.packages[0].dependencies = [];
   Object.assign(metadata.packages[1], { name, version,
@@ -15,7 +15,7 @@ function fixture(name = 'wasmtime', version = '48.0.11') {
     cargoTree: Buffer.from(`zryna-playground-compiler v0.1.0 (${sourceRoot}/apps/zryna-playground-compiler)\n${name} v${version}\n`) };
 }
 test('lifecycle selection uses the pinned current security record for patched compiler crates', () => {
-  for (const [name, version] of [['wasmtime', '48.0.11'], ['cranelift-codegen', '0.135.11'], ['wasmparser', '0.254.2']]) {
+  for (const [name, version] of [['wasmtime', '48.0.12'], ['cranelift-codegen', '0.135.12'], ['wasmparser', '0.254.2']]) {
     const result = selectLifecycleCrates(fixture(name, version));
     assert.equal(result.external.length, 1);
     assert.equal(result.external[0].pin.name, name); assert.equal(result.external[0].pin.version, version);
