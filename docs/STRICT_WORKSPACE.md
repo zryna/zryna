@@ -130,6 +130,10 @@ dependencies remain forbidden at that boundary.
 
 ## Source-size and navigation policy
 
+Use the [focused development guide](DEVELOPMENT_CONTEXT.md) to locate source and tests,
+trace registered consumers, run checks with disposable build output and wait for hosted CI.
+The compiler architecture gate remains responsible for validating the graph.
+
 `pnpm structure:check` runs the read-only `scripts/check-repository-structure.mjs` checker before
 other preflight commands and as a required M0 command on Linux and Windows. It supplements, never
 replaces, `zryna-architecture`: component registration, Cargo membership, allowed paths, dependency

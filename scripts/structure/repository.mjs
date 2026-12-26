@@ -53,6 +53,12 @@ export function source(path) { return SOURCE_EXTENSIONS.some(extension => path.t
 export function legacySource(path) { return LEGACY_SOURCE_EXTENSIONS.some(extension => path.toLowerCase().endsWith(extension)); }
 
 export function readSafe(root, path, missing = false) {
+  const data = readSafeBytes(root, path, missing);
+  if (data === undefined) return undefined;
+  return new TextDecoder('utf-8', { fatal: true }).decode(data);
+}
+
+export function readSafeBytes(root, path, missing = false) {
   portablePath(path);
   let current = root;
   const parts = path.split('/');
@@ -63,7 +69,7 @@ export function readSafe(root, path, missing = false) {
     if (!stat || stat.isSymbolicLink() || (index === parts.length - 1 ? !stat.isFile() : !stat.isDirectory())) fail(`not a regular no-symlink path: ${path}`);
     if (index === parts.length - 1 && stat.size > 2 * 1024 * 1024) fail(`file exceeds inspection budget: ${path}`);
   }
-  return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(current));
+  return readFileSync(current);
 }
 
 export function workingPaths(root) {
