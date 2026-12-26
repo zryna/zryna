@@ -14,8 +14,8 @@ QUERY = {"package": {"ecosystem": "crates.io", "name": "block-buffer"}, "version
 CHECKSUM = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
 SOURCE = "registry+https://github.com/rust-lang/crates.io-index"
 ROOT_PINS = {
-    "Cargo.toml": (3389, "0f10942effe1bcc6d1a80648a1ea821853687fcc1fed7833ce979dcdac31bd98"),
-    "Cargo.lock": (52112, "b06c18a56670651db61d61ce6968f0cdf5c959e65be11f894de353a46a0fd82d"),
+    "Cargo.toml": (3389, "5dbdf3f8cbfffbe20f5a133c2ab0160751b5648fa6862ff13f03e3f964600234"),
+    "Cargo.lock": (52112, "6e11f4f5ef56481f706393d9ce76eafd1b9406e90c5eadb67a770386d9aca599"),
 }
 REGISTRY_PINS = {
     "Cargo.toml": (917, "c76e4bd298cd6223882238449e31939d75613e82757ca87e249df843decf5f9a"),
@@ -26,7 +26,7 @@ TESTS = ["every_partial_position_and_input_byte_preserves_cursor_on_panic",
          "exact_advisory_eager_panic_keeps_separate_cursor",
          "generator_and_padding_panics_keep_valid_separate_cursors"]
 # Complete reviewed source closure of the actual regression owner.
-PINS = {'scripts/stability-gates/dependency-block-buffer-owner.mjs': 'bae505f6c4e11c1c6de921e935045f96193438999e6060a30623efbe31688ba3',
+PINS = {'scripts/stability-gates/dependency-block-buffer-owner.mjs': '638932efc92dd73a2c9c6b35b4ba4b223b291e903d7d90093bd4ef29f965ef2b',
         'tests/dependency-audit/block-buffer-owner.rs': '0c5b8fd9c0eea321d89c921ec185e44627238b7af31d9e2a54268102f1801a6d',
         'scripts/stability-gates/process.mjs': '7d92aba50cc519281641b09c34b59d007e3a12e29b70ca292fe4d2316ef245a4',
         'scripts/stability-gates/input.mjs': '09e5212dc41e61536461a8e1a13655463427db974ad59e82944b0d01efe80da0',

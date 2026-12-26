@@ -40,7 +40,7 @@ test('security candidate selects exact current target closures while legacy defa
   for (const [index, target] of TARGETS.entries()) {
     const value = fixture(target), records = rustMaterials(target, context(value));
     assert.equal(records.length, [163, 170][index]);
-    assert.equal(records.find(record => record.name === 'wasmtime').version, '48.0.11');
+    assert.equal(records.find(record => record.name === 'wasmtime').version, '48.0.12');
     assert.equal(rustMaterials(target).find(record => record.name === 'wasmtime').version, '48.0.1');
     assert.deepEqual(records, securityRustMaterials(target));
     validate(value);
@@ -134,15 +134,15 @@ test('upstream notices bind a unique selected Wasmtime version even when metadat
   const record = records.find(item => item.files.some(file => file.origin.includes('raw.githubusercontent.com')));
   const file = record.files.find(item => item.origin.includes('raw.githubusercontent.com'));
   const pkg = version => ({ name: 'wasmtime', version, source: 'registry+https://github.com/rust-lang/crates.io-index', manifest_path: `/registry/wasmtime-${version}/Cargo.toml` });
-  const metadata = { packages: [pkg('48.0.1'), pkg('48.0.11')] };
-  assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.11');
-  for (const mutate of [value => value.packages.pop(), value => value.packages.push(pkg('48.0.11')),
+  const metadata = { packages: [pkg('48.0.1'), pkg('48.0.12')] };
+  assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.12');
+  for (const mutate of [value => value.packages.pop(), value => value.packages.push(pkg('48.0.12')),
     value => { value.packages[1].source = null; }]) {
     const bad = structuredClone(metadata); mutate(bad); assert.throws(() => rustNoticeOwner(record, file, records, bad));
-    assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.11');
+    assert.equal(rustNoticeOwner(record, file, records, metadata).version, '48.0.12');
   }
   const wasmtime = records.find(item => item.name === 'wasmtime');
-  assert.equal(rustNoticeOwner(wasmtime, wasmtime.files[0], records, metadata).version, '48.0.11');
+  assert.equal(rustNoticeOwner(wasmtime, wasmtime.files[0], records, metadata).version, '48.0.12');
   assert.throws(() => rustNoticeOwner(record, file, [...records, wasmtime], metadata));
   const oldRecords = rustMaterials(TARGETS[0]);
   const oldRecord = oldRecords.find(item => item.files.some(notice => notice.origin.includes('raw.githubusercontent.com')));
