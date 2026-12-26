@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { check, commands } from '../scripts/dev/check.mjs';
 import { observe } from '../scripts/dev/ci.mjs';
 
@@ -79,6 +80,28 @@ test('only fixed checks or a registered package can run', () => {
     [process.execPath, 'scripts/run-preflight.mjs'],
     [process.execPath, 'scripts/run-m0-conformance.mjs'],
   ]);
+});
+
+test('long temporary paths fail before Linux driver checks and leave other packages usable', async t => {
+  const parent = mkdtempSync(join(tmpdir(), 'long-temporary-directory-for-development-'));
+  const original = process.env.TMPDIR;
+  t.after(() => {
+    if (original === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = original;
+    rmSync(parent, { recursive: true, force: true });
+  });
+  process.env.TMPDIR = parent;
+  const workspace = { ...project, nodes: new Set(['example', 'zryna-driver']) };
+  let launches = 0;
+  const run = () => { launches++; return { exit: 0 }; };
+  for (const choice of ['all', 'preflight', 'm0', 'zryna-driver']) {
+    const result = check(workspace, choice, false, run);
+    if (process.platform === 'linux') await assert.rejects(result, /socket.*TMPDIR/);
+    else assert.equal((await result).exit, 0);
+  }
+  assert.equal(launches, process.platform === 'linux' ? 0 : 5);
+  assert.equal((await check(workspace, 'example', false, run)).exit, 0);
+  assert.deepEqual(readdirSync(parent), []);
 });
 
 test('temporary output is reused for a batch and removed on success or failure', async () => {

@@ -44,7 +44,7 @@ function run(command, root, env, verbose) {
 export async function check(project, choice, verbose, execute = run) {
   const steps = commands(project.nodes, choice);
   const parent = realpathSync(tmpdir());
-  const scratch = mkdtempSync(join(parent, 'zryna-check-'));
+  const scratch = mkdtempSync(join(parent, 'zryna-'));
   const identity = lstatSync(scratch, { bigint: true });
   const target = join(scratch, 'target');
   const env = { ...process.env, CARGO_TARGET_DIR: target, CARGO_BUILD_BUILD_DIR: target,
@@ -58,6 +58,15 @@ export async function check(project, choice, verbose, execute = run) {
   process.on('SIGINT', interrupt);
   process.on('SIGTERM', terminate);
   try {
+    // The Linux driver binds a filesystem socket below its temporary installation.
+    // Reserve seven PID digits and two fixture-counter digits within sun_path.
+    if (process.platform === 'linux' && project.nodes.has('zryna-driver')
+        && ['all', 'preflight', 'm0', 'zryna-driver'].includes(choice)) {
+      const socket = join(scratch, 'zryna-installation-files-4194304-99', 'installation/provider/worker.mjs');
+      if (Buffer.byteLength(socket) > 107) {
+        throw new Error('Linux driver socket path too long. Set a shorter TMPDIR such as /tmp and retry.');
+      }
+    }
     for (const step of steps) {
       const result = await execute(step, project.root, env, verbose);
       results.push(result);

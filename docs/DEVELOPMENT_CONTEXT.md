@@ -91,6 +91,13 @@ scripts. `check all` runs them in order, reuses a single temporary target and st
 first failure. This saves repeated compilation within a batch. It does not include separate
 M4, distribution or release workflows. Preserve the required final checks.
 
+On Linux, use a short temporary root for the driver tests. For example, run
+`TMPDIR=/tmp node scripts/dev.mjs check all` when the system temporary directory is suitable.
+The driver binds a Unix socket. The wrapper checks the available path length in bytes
+before launching preflight, M0 or the driver package. If the path is too long it reports
+how to select another root and removes its empty directory. Other package checks can use
+a longer temporary path.
+
 The default summary contains exit status, output size and digest, with a bounded tail on
 failure. Use `--verbose` to stream logs to standard error. Keep any required verification
 records separately. Use trusted local tools and a private temporary location with adequate
