@@ -4,6 +4,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import './package-instance-identity-contract.test.mjs';
+import './development-context.test.mjs';
+import './development-checks.test.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const documentPath = 'docs/CODE_NAVIGATION.md';
