@@ -4,8 +4,10 @@ This is a fixed, local exercise for Issue #424, not evidence that an external pi
 beta publication occurred. Use only a candidate delivered through the reviewed handoff.
 First verify its archive SHA-256 against the independently supplied digest, then follow
 [portable setup](PORTABLE_SETUP.md) for installation and the isolated editor profile.
-Record the exact archive digest and `setup.json` digest in the
-[local report template](BETA_PILOT_REPORT.md). Never execute an unverified archive.
+Record the target, outer setup commit and tree, and both pairs of expected and observed
+digests in the [local report template](BETA_PILOT_REPORT.md). For a mismatch, stop before
+the next step and record a blocked installation. Start a separate report for a rebuilt
+archive even if the filename and version are unchanged.
 
 Setup **0.1.0-candidate.3** combines compiler **0.2.3**, language server **0.5.0** and
 editor **0.5.0**. It remains an internal review candidate with production admission forbidden.

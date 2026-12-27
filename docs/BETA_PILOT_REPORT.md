@@ -10,6 +10,9 @@ tokens, user names, private paths, environment dumps or unsanitized logs.
 | --- | --- |
 | Date (UTC) | |
 | Candidate archive filename | |
+| Setup target as recorded in `setup.json` | |
+| Outer setup `sourceCommit` / `sourceTree` | / |
+| Handoff check (match / blocked, first missing or mismatched field) | |
 | Candidate archive SHA-256 (independently supplied / locally calculated) | / |
 | `setup.json` SHA-256 (independently supplied / locally calculated) | / |
 | Compiler, server, editor versions reported | |
