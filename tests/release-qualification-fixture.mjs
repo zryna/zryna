@@ -4,6 +4,8 @@ import {
   assembleQualification, prepareQualification,
 } from '../scripts/distribution-release/release-qualification-core.mjs';
 
+import { QUALIFICATION_RECIPE } from '../scripts/distribution-release/validate-release-qualification-input.mjs';
+
 export const QUALIFICATION_COMMIT = 'b'.repeat(40);
 export const QUALIFICATION_TARGET = 'x86_64-unknown-linux-gnu';
 
@@ -75,8 +77,7 @@ export async function createQualificationFixture() {
     workflow: { path: '.github/workflows/release-qualification.yml', sha256: 'a'.repeat(64) },
     target: { triple: QUALIFICATION_TARGET, platformBaseline: { os: 'linux',
       distribution: 'ubuntu', version: '24.04', architecture: 'x86_64' } },
-    recipeProposal: { gitPath: 'scripts/distribution/release-recipe-v1.json',
-      size: 100, sha256: 'd'.repeat(64) },
+    recipeProposal: { ...QUALIFICATION_RECIPE },
     sourceReceipt: artifact('qualification/source.json', receipts.source),
     architectureReceipt: { ...artifact('qualification/architecture.json', receipts.architecture),
       sourceCommit: QUALIFICATION_COMMIT, sourceTree: 'c'.repeat(40) },

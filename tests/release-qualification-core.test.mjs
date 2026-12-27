@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { decodeTar, encodeTar } from '../scripts/distribution/archive-tar.mjs';
 import { encodeZip, decodeZip } from '../scripts/distribution/archive-zip.mjs';
 import { canonical, canonicalBounded, sha256 } from '../scripts/distribution-release/canonical.mjs';
 import {
   assembleQualification, prepareQualification, verifyQualification,
 } from '../scripts/distribution-release/release-qualification-core.mjs';
 import { validateBuildInput } from '../scripts/distribution-release/validate-build-input.mjs';
-import { validateReleaseQualificationInput } from '../scripts/distribution-release/validate-release-qualification-input.mjs';
+import {
+  QUALIFICATION_RECIPE, validateReleaseQualificationInput,
+} from '../scripts/distribution-release/validate-release-qualification-input.mjs';
 
 const COMMIT = 'b'.repeat(40);
 const TREE = 'c'.repeat(40);
@@ -39,9 +42,7 @@ function fixtures() {
       triple: TARGET,
       platformBaseline: { os: 'linux', distribution: 'ubuntu', version: '24.04', architecture: 'x86_64' },
     },
-    recipeProposal: {
-      gitPath: 'scripts/distribution/release-recipe-v1.json', size: 100, sha256: 'b'.repeat(64),
-    },
+    recipeProposal: { ...QUALIFICATION_RECIPE },
     sourceReceipt: artifact('qualification/source.json', receipts.source),
     architectureReceipt: {
       ...artifact('qualification/architecture.json', receipts.architecture),
@@ -161,6 +162,26 @@ test('rejects a qualification file that aliases a parent directory', () => {
     /R406-QUALIFICATION-CORE: qualification file path, order, mode, or bytes differ/);
 });
 
+async function rejectReindexedPayload(prepared, cli, primitives, materialPath) {
+  for (const path of [materialPath, 'qualification/source.json',
+    'qualification/architecture.json', 'qualification/gates.json']) {
+    const payload = prepared.payload.map(file => file.path === path
+      ? { ...file, data: Buffer.from('substitution') } : file);
+    const assembled = await assembleQualification(prepared.binding, { payload, cli }, primitives);
+    await assert.rejects(verifyQualification(assembled.archive, {
+      filename: assembled.filename, size: assembled.archive.length,
+      sha256: sha256(assembled.archive), binding: prepared.binding,
+    }, primitives), /captured materials differ|bytes differ from the qualification input/);
+  }
+}
+
+test('rejects substituted TAR materials and receipts with regenerated checksums', async () => {
+  const { input, material, receipts } = fixtures();
+  const prepared = prepareQualification(input, [material], receipts);
+  const cli = Buffer.concat([Buffer.alloc(64), Buffer.from(prepared.embeddingDigest)]);
+  await rejectReindexedPayload(prepared, cli, { ...primitives(), encodeTar, decodeTar }, material.path);
+});
+
 test('round-trips an authenticated Windows runtime executable through the real ZIP codec', async () => {
   const { input, receipts } = fixtures();
   const target = 'x86_64-pc-windows-msvc';
@@ -187,4 +208,5 @@ test('round-trips an authenticated Windows runtime executable through the real Z
     sha256: sha256(assembled.archive), binding: prepared.binding,
   }, archivePrimitives);
   assert.equal(verified.files.find(({ path }) => path === runtime.path).mode, 0o755);
+  await rejectReindexedPayload(prepared, cli, archivePrimitives, runtime.path);
 });

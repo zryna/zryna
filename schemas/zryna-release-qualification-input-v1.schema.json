@@ -22,9 +22,9 @@
       "additionalProperties": false,
       "required": ["gitPath", "size", "sha256"],
       "properties": {
-        "gitPath": { "const": "scripts/distribution/release-recipe-v1.json" },
-        "size": { "type": "integer", "minimum": 1, "maximum": 262144 },
-        "sha256": { "$ref": "#/$defs/digest" }
+        "gitPath": { "const": "scripts/distribution/qualification-recipe-v1.json" },
+        "size": { "const": 2493 },
+        "sha256": { "const": "9d1e7e5db9ae2831f47ee98aa17311ef733805974141bf2a5ffc9500e6d3b899" }
       }
     },
     "sourceReceipt": { "$ref": "#/$defs/artifact" },
