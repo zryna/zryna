@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { bytes, parseCanonical, requireValue, sha256 } from './canonical.mjs';
 
-const MATERIAL_SHA = '5ffa97ebeb740d82a8088e9c7096815802f403675fb456cf3bc3d8640a306fe1';
-const BINDING_SHA = '748ca1bcae960298277821a249046ae804dc8ccc48f6528f178d435fe08de573';
-export const SECURITY_NATIVE_RECIPE_SHA256 = 'ec99484dea7184577f6d632a601a5653b52c3adba90b36022fbb1ee1aa38d8a9';
+const MATERIAL_SHA = '0d237d6054493620778328ac688edaae46c4da425714c5d8c8f663fd2dc35b14';
+const BINDING_SHA = '155d31a654a9ba1fe71cdf9e70c7319268ddef76affaade0ca0de0436c37e59e';
+export const SECURITY_NATIVE_RECIPE_SHA256 = 'df0a388bf881108c2c8370e2606d3a24b8f63cac07878b8c10c008766bbb2081';
 function pinned(path, digest) {
   const data = readFileSync(new URL(path, import.meta.url));
   requireValue(sha256(data) === digest, 'security Rust descriptor identity');
