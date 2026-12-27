@@ -90,6 +90,26 @@ additional platform proof, and the stable `m0` aggregate is itself a required `m
 requests must be current with `main`; force pushes and branch deletion are disabled,
 administrators are subject to the rules, and conversations must be resolved.
 
+## Replay required default Rust test names
+
+Keep a single chronological transcript of the canonical M0 command with stdout and stderr
+combined at collection time. The Cargo target headers and Rust test rows travel on different
+streams. Keep the original bytes and record their digest with the run.
+
+Run the offline reader from the reviewed checkout. Use the retained digest and select
+the platform reported by the original run.
+
+    node scripts/stability-gates/required-owner-m0.mjs --host linux-x86_64 --transcript m0.log --sha256 "$digest"
+
+The reader also supports **windows-x86_64** transcripts and accepts UTF-8 LF and CRLF line endings.
+It checks the ordered M0 envelope, accounts for the observed Rust target results, and matches
+every default ignored test to its declared target and full name. Its JSON includes the original
+transcript digest, counts and required test IDs. Any selected nested Rust child is recorded
+separately from the passing default Rust and doctest rows.
+
+This replay verifies transcript consistency. An independent review still needs the process
+result, the source and host identities and the separate executions for the ignored tests.
+
 ## Closure checklist
 
 - All dependency-ordered M0 issues through verified native MIR are merged.
