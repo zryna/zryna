@@ -81,10 +81,15 @@ function libtest(suite, windows) {
     const begin = starts[1];
     const end = lines.findIndex((line, index) => index > begin && footer.test(line));
     assert(end > begin, 'complete nested Linux driver test result');
-    child = replayTarget(lines.slice(begin, end + 1).join('\n'));
-    assert.deepEqual(child.rows, [{ name: childName, outcome: 'ok' }], 'exact nested Linux driver test');
+    // Other parent tests can finish while this child shares the output stream.
+    // Its own parent row is emitted only after the child process has exited.
+    const pass = 'test ' + childName + ' ... ok';
+    const row = lines.indexOf(pass);
+    assert(row > begin && row < end && lines.indexOf(pass, row + 1) > end,
+      'exact nested Linux driver test followed by its parent result');
+    child = replayTarget([lines[begin], lines[row], lines[end]].join('\n'));
     assert(child.counts.filtered > 0, 'nested driver child must be a selected test');
-    chosen = [...lines.slice(0, begin), ...lines.slice(end + 1)];
+    chosen = lines.filter((_, index) => index !== begin && index !== row && index !== end);
   }
   const transcript = chosen.join('\n').replace(
     /^(test [A-Za-z0-9_:]+) - should panic( \.\.\. (?:ok|FAILED))$/gmu, '$1$2',

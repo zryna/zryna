@@ -143,6 +143,33 @@ test('M0 transcript rejects incomplete, filtered, spliced and substituted Rust a
   assert.throws(() => replay(doc), /unexpected ignored doc test/u);
 });
 
+test('M0 transcript keeps concurrent parent rows around the selected Linux child', () => {
+  const { output } = fixture();
+  const lines = output.split('\n');
+  const child = lines.findIndex(line => line.startsWith('test restricted_browser::daemon::kernel::proc_scan::'));
+  assert.equal(lines[child - 1], 'running 1 test');
+  assert.equal(lines[child + 2], lines[child]);
+  const sibling = lines[child + 3];
+  assert.match(sibling, / \.\.\. ignored,/u);
+  const expected = replay(output);
+  for (const position of [child, child + 1]) {
+    const moved = [...lines];
+    moved.splice(child + 3, 1);
+    moved.splice(position, 0, sibling);
+    const actual = replay(moved.join('\n'));
+    assert.deepEqual(actual.defaultIgnoredIds, expected.defaultIgnoredIds);
+    assert.equal(actual.rustPassed, expected.rustPassed);
+    assert.equal(actual.nestedRustExecutions, 1);
+  }
+  const duplicate = [...lines];
+  duplicate.splice(child + 2, 1);
+  duplicate.splice(child, 0, lines[child]);
+  assert.throws(() => replay(duplicate.join('\n')), /exact nested Linux/u);
+  const extra = [...lines];
+  extra.splice(child, 0, 'test unexpected ... ok');
+  assert.throws(() => replay(extra.join('\n')), /complete named target inventory/u);
+});
+
 test('required integration targets are unambiguous in the registered workspace source', () => {
   const { members } = JSON.parse(readFileSync(new URL('../zryna.workspace.json', import.meta.url)));
   const integrations = new Map(index.rows.filter(row => row.target !== 'lib').map(row => [row.target, row.package]));
