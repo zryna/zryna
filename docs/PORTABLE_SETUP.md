@@ -29,14 +29,16 @@ macOS, remote/virtual workspaces and native Windows program output are unsupport
 Two builds can share a candidate version and filename. Ask the reviewer for the target,
 `sourceCommit`, `sourceTree` and **two separate SHA-256 values** for the exact build you
 will test. Keep each build in its own directory. The archive hash covers the download.
-The `setup.json` hash covers the manifest and is the value to pass to `--digest`.
+The `setup.json` hash covers the manifest. Pass the reviewer's **manifest** hash to
+`--digest` as 64 lowercase hexadecimal digits.
 
-From the download directory, run the command for your platform. Compare all 64 hex digits
-with the reviewed **archive** hash. If either value is missing or differs, stop before
-extraction and ask the reviewer to check the handoff.
+Before extraction, make sure you have both reviewed hashes. From the download directory,
+run the command for your platform and compare all 64 digits with the reviewed **archive**
+hash. If either hash is missing or the archive hash differs, stop and ask the reviewer to
+check the handoff.
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 -LiteralPath .\zryna-setup-0.1.0-candidate.3-x86_64-pc-windows-msvc.zip).Hash
+(Get-FileHash -Algorithm SHA256 -LiteralPath .\zryna-setup-0.1.0-candidate.3-x86_64-pc-windows-msvc.zip).Hash.ToLowerInvariant()
 ```
 
 ```sh
@@ -64,7 +66,7 @@ From the extracted directory containing `setup.json`, calculate its SHA-256 befo
 either installer. Use the command for your platform.
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 -LiteralPath .\setup.json).Hash
+(Get-FileHash -Algorithm SHA256 -LiteralPath .\setup.json).Hash.ToLowerInvariant()
 ```
 
 ```sh
