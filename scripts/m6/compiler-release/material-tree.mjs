@@ -1,4 +1,4 @@
-import { dirname } from 'node:path';
+import { dirname } from 'node:path/posix';
 import { bytes, requireValue, sha256 } from '../../distribution/canonical.mjs';
 import { compilerMetadataSelection, COMPILER_TARGET } from './material-graph.mjs';
 import { identity, REGISTRY } from './material-lock.mjs';

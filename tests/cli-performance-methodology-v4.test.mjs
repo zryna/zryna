@@ -13,16 +13,16 @@ const matrixHashes = {
 };
 test('current whole-document snapshot is fixed without any historical projection reader', () => {
   const document = fresh();
-  assert.equal(sha256(raw), '3f50ca1abb4037ca1b0801d47045bfdc1e479ffa8223b2779bbf789352315981');
+  assert.equal(sha256(raw), '9dc1a1cdd0df326dd9e81123a7c1b2ae65739123cf0c7b80365991203a495a5f');
   assert.equal(canonical(document), raw.toString('utf8'));
   assert.equal(document.format, 'zryna.cli-performance-methodology.draft.v4');
-  assert(document.sourceRole.includes('c27293298e38bfe25ecd9b41026d2ac342d0d305'));
+  assert(document.sourceRole.includes('839c9ff5e0853b0e45e8dcab39fa2add18d1137d'));
   assert.deepEqual(document.materials.filter(row => ['Cargo.toml', 'Cargo.lock'].includes(row.path)),
     [
       { bytes: 3389, path: 'Cargo.toml',
-        sha256: '0f10942effe1bcc6d1a80648a1ea821853687fcc1fed7833ce979dcdac31bd98' },
+        sha256: '5dbdf3f8cbfffbe20f5a133c2ab0160751b5648fa6862ff13f03e3f964600234' },
       { bytes: 52112, path: 'Cargo.lock',
-        sha256: 'b06c18a56670651db61d61ce6968f0cdf5c959e65be11f894de353a46a0fd82d' },
+        sha256: '6e11f4f5ef56481f706393d9ce76eafd1b9406e90c5eadb67a770386d9aca599' },
     ]);
 });
 test('fixed exact argv outputs and all 24 Linux / 20 Windows cells preserve the original matrix', () => {
