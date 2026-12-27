@@ -189,13 +189,15 @@ for (const [sourceRef, productionCandidate] of [
       },
       rustMaterials(target, context) {
         assert.equal(context.productionCandidate, productionCandidate);
-        assert.equal(context.distribution?.source?.commit, COMMIT);
+        assert.equal(context.distribution?.source, qualifying ? undefined : admitted);
+        assert.equal(context.qualificationSource, qualifying ? admitted : undefined);
         assert.equal(context.architectureReceipt?.source?.commit, COMMIT);
         return [rustRecord];
       },
       captureRustMaterials(target, captures, license, context) {
         assert.equal(context.productionCandidate, productionCandidate);
-        assert.equal(context.distribution?.source?.commit, COMMIT);
+        assert.equal(context.distribution?.source, qualifying ? undefined : admitted);
+        assert.equal(context.qualificationSource, qualifying ? admitted : undefined);
         assert.equal(context.architectureReceipt?.source?.commit, COMMIT);
         assert.equal(target, 'x86_64-unknown-linux-gnu');
         assert.deepEqual(captures, [{ identity: 'example-crate-1.2.3', archive: crate }]);
@@ -203,9 +205,12 @@ for (const [sourceRef, productionCandidate] of [
         return [selected.rust];
       },
     };
+    const admitted = { ref: sourceRef, commit: COMMIT };
+    const qualifying = sourceRef === 'refs/heads/main' && !productionCandidate;
     const result = await acquireQualificationMaterials({
       sourceRoot: resolve('qualification-source'), sourceCommit: COMMIT, sourceRef,
-      productionCandidate, distribution: { source: { ref: sourceRef, commit: COMMIT } },
+      productionCandidate, distribution: qualifying ? undefined : { source: admitted },
+      qualificationSource: qualifying ? admitted : undefined,
       architectureReceipt: { source: { commit: COMMIT } },
       target: 'x86_64-unknown-linux-gnu', archiveCapability: { name: 'selectors' },
       fetchImpl, spawn, adapters,

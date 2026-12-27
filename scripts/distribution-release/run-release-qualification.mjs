@@ -1,10 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseCanonical } from '../distribution/canonical.mjs';
+import { requireSecurityRustWorkspace } from '../distribution/rust-security-materials.mjs';
 import { acquireQualificationMaterials } from './acquire-qualification-materials.mjs';
 import { canonicalBounded } from './canonical.mjs';
 import { compileReleaseQualification } from './compile-release-qualification.mjs';
-import { createReleaseQualificationInput } from './create-release-qualification-input.mjs';
+import {
+  createReleaseQualificationInput, validateQualificationRecipe,
+} from './create-release-qualification-input.mjs';
 import { createQualificationArchitectureReceipt } from './create-source-build-receipt.mjs';
 import { inspectReleaseQualification } from './inspect-release-qualification.mjs';
 import { observeQualificationTools } from './observe-qualification-tools.mjs';
@@ -15,11 +19,12 @@ import {
 import { createQualificationArchiveCapability } from './qualification-archive-capability.mjs';
 import { assembleQualification, prepareQualification } from './release-qualification-core.mjs';
 import { exactReleaseNames, MAX_RELEASE_DOCUMENT, readReleaseFile } from './release-files.mjs';
+import { validateReleaseQualificationGates } from './validate-release-qualification-gates.mjs';
+import { QUALIFICATION_RECIPE } from './validate-release-qualification-input.mjs';
 import { validateReleaseQualificationSourceText } from './validate-release-qualification-source.mjs';
 import { writeReleaseQualificationResult } from './write-release-qualification-result.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
-const RECIPE_PATH = 'scripts/distribution/release-recipe-v1.json';
 const MAX_GIT_OUTPUT = 16 * 1024 * 1024;
 const TARGETS = new Set(['x86_64-unknown-linux-gnu', 'x86_64-pc-windows-msvc']);
 
@@ -47,6 +52,16 @@ function gitBlob(spawn, sourceRoot, commit, path) {
   return runGit(spawn, ['cat-file', 'blob', match[3]], sourceRoot);
 }
 
+export function loadQualificationRecipe({ sourceRoot, source, target, spawn = spawnSync }) {
+  const revision = runGit(spawn, ['rev-parse', 'HEAD', 'HEAD^{tree}'], sourceRoot);
+  if (revision.toString('ascii').trim() !== [source.commit, source.tree].join('\n')
+    || source.ref !== 'refs/heads/main') reject('qualification checkout differs');
+  const bytes = gitBlob(spawn, sourceRoot, source.commit, QUALIFICATION_RECIPE.gitPath);
+  if (!validateQualificationRecipe(bytes, target).target) reject('qualification target differs');
+  requireSecurityRustWorkspace(sourceRoot);
+  return bytes;
+}
+
 export async function runReleaseQualification({
   admissionRoot, outputRoot, sourceRoot, workRoot, target, replica,
   environment = process.env, spawn = spawnSync,
@@ -64,7 +79,11 @@ export async function runReleaseQualification({
   const sourceBytes = readReleaseFile(admissionRoot, 'qualification-source.json', MAX_RELEASE_DOCUMENT);
   const gateBytes = readReleaseFile(admissionRoot, 'qualification-gates.json', MAX_RELEASE_DOCUMENT);
   const source = validateReleaseQualificationSourceText(sourceBytes.toString('utf8'));
-  if (source.source.commit !== environment.GITHUB_SHA) reject('qualification source differs');
+  const gates = validateReleaseQualificationGates(parseCanonical(gateBytes));
+  if (source.source.commit !== environment.GITHUB_SHA || gates.sourceCommit !== source.source.commit) {
+    reject('qualification source differs');
+  }
+  const recipeBytes = loadQualificationRecipe({ sourceRoot, source: source.source, target, spawn });
 
   const boundEnvironment = { ...environment,
     SOURCE_DATE_EPOCH: String(source.source.sourceDateEpoch) };
@@ -73,19 +92,20 @@ export async function runReleaseQualification({
   const provisioned = provisionQualificationCargoHome({ sourceRoot, workRoot: bootstrapWorkRoot, target,
     environment: boundEnvironment, spawn });
   const receiptEnvironment = { ...boundEnvironment, CARGO_HOME: provisioned.cargoHome };
-  const architectureBytes = Buffer.from(`${canonicalBounded(createQualificationArchitectureReceipt({
+  const architectureReceipt = createQualificationArchitectureReceipt({
     environment: receiptEnvironment, cwd: sourceRoot, spawn,
-  }))}\n`);
+  });
+  const architectureBytes = Buffer.from(`${canonicalBounded(architectureReceipt)}\n`);
   const tools = observeQualificationTools({ target, architectureBytes, workingRoot: sourceRoot,
     environment: boundEnvironment, spawn });
   const archiveCapability = createQualificationArchiveCapability({ target,
     nativeTools: tools.nativeTools, workingRoot: sourceRoot, spawn });
   const acquired = await acquireQualificationMaterials({ sourceRoot,
-    sourceCommit: source.source.commit, sourceRef: source.source.ref, target, archiveCapability, spawn });
+    sourceCommit: source.source.commit, sourceRef: source.source.ref, target, archiveCapability,
+    qualificationSource: source.source, architectureReceipt, spawn });
   const compileHome = seedQualificationCompileCargoHome({
     bootstrapCargoHome: provisioned.cargoHome, workRoot, rustCaptures: acquired.rustCaptures,
   });
-  const recipeBytes = gitBlob(spawn, sourceRoot, source.source.commit, RECIPE_PATH);
   const options = { sourceBytes, architectureBytes, gateBytes, recipeBytes, target,
     capturedMaterials: acquired.capturedMaterials, tools };
   const input = createReleaseQualificationInput(options);

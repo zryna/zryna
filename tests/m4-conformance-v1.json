@@ -1954,8 +1954,8 @@
     },
     {
       "path": "scripts/distribution-release/acquire-qualification-materials.mjs",
-      "bytes": 13699,
-      "sha256": "d7d97ca343c7c599f0748fa5b77f80306b2d2a883448c35e67e328e5790496eb"
+      "bytes": 14051,
+      "sha256": "b33ff22ee4b94c17384e3979f9611065b1f59e1e6a9b9b9d926cea2e83850595"
     },
     {
       "path": "scripts/distribution-release/canonical.mjs",
@@ -2174,8 +2174,8 @@
     },
     {
       "path": "scripts/distribution/rust-materials.mjs",
-      "bytes": 9014,
-      "sha256": "467b761ae7cba1fc75400f521dd288e8a708a1aa8963fd393feb22e64f1193e0"
+      "bytes": 9936,
+      "sha256": "638f40a7a2b1634dcb15c9ed7e8469539dad5281eb510d972c3965d876fcc988"
     },
     {
       "path": "scripts/distribution/rust-notice-owner.mjs",

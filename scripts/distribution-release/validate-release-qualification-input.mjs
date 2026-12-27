@@ -10,7 +10,12 @@ const SCHEMA_PATH = fileURLToPath(new URL(
   '../../schemas/zryna-release-qualification-input-v1.schema.json', import.meta.url,
 ));
 const ajv = new Ajv({ allErrors: true, strict: true });
-const validateSchema = ajv.compile(JSON.parse(readFileSync(SCHEMA_PATH, 'utf8')));
+const schema = JSON.parse(readFileSync(SCHEMA_PATH, 'utf8'));
+const validateSchema = ajv.compile(schema);
+const proposal = schema.properties.recipeProposal.properties;
+export const QUALIFICATION_RECIPE = Object.freeze({
+  gitPath: proposal.gitPath.const, size: proposal.size.const, sha256: proposal.sha256.const,
+});
 const JOBS = Object.freeze([
   'adapter', 'm0', 'm2', 'm3', 'rust (ubuntu-latest)', 'rust (windows-latest)',
 ]);

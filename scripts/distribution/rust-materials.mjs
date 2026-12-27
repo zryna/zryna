@@ -4,7 +4,10 @@ import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bytes, parseCanonical, requireValue, sha256 } from './canonical.mjs';
 import { matchesCommandH1RustBinding } from './command-h1-rust-binding.mjs';
-import { matchesSecurityRustBinding, requireSecurityRustWorkspace, securityRustMaterials } from './rust-security-materials.mjs';
+import {
+  matchesSecurityRustBinding, matchesSecurityRustInputs, requireSecurityRustWorkspace,
+  securityRustMaterials,
+} from './rust-security-materials.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const LOCK = readFileSync(new URL('./materials-rust-v1.json', import.meta.url));
@@ -37,9 +40,23 @@ function command(spawn, executable, args, cwd, maximum = 65536) {
 }
 
 export function rustMaterials(target, {
-  productionCandidate = false, distribution, architectureReceipt,
+  productionCandidate = false, distribution, architectureReceipt, qualificationSource,
 } = {}) {
   requireValue(Object.hasOwn(RECORD.targets, target), 'Rust material target');
+  if (qualificationSource !== undefined) {
+    requireValue(productionCandidate === false && distribution === undefined
+      && qualificationSource?.repository === 'https://github.com/zryna/zryna'
+      && qualificationSource.ref === 'refs/heads/main'
+      && /^[a-f0-9]{40}$/.test(qualificationSource.commit)
+      && /^[a-f0-9]{40}$/.test(qualificationSource.tree)
+      && architectureReceipt?.format === 'zryna.release-qualification-architecture.v1'
+      && architectureReceipt.status === 'provisional-candidate'
+      && architectureReceipt.productionAdmission === 'forbidden'
+      && ['repository', 'ref', 'commit', 'tree'].every(key =>
+        architectureReceipt.source?.[key] === qualificationSource[key])
+      && matchesSecurityRustInputs(architectureReceipt), 'qualification Rust material source binding');
+    return securityRustMaterials(target);
+  }
   if (productionCandidate) {
     const security = matchesSecurityRustBinding(architectureReceipt, distribution, target);
     requireValue(productionCandidate === true && (security || matchesCommandH1RustBinding(

@@ -178,7 +178,7 @@ function upstreamLicenseDescriptor(records) {
 
 export async function acquireQualificationMaterials({
   sourceRoot, sourceCommit, sourceRef = 'refs/tags/v0.2.3', target, archiveCapability,
-  productionCandidate = false, distribution, architectureReceipt,
+  productionCandidate = false, distribution, architectureReceipt, qualificationSource,
   fetchImpl = fetch, spawn = spawnSync, requestTimeoutMs = REQUEST_TIMEOUT, adapters,
 }) {
   if (!isAbsolute(sourceRoot ?? '') || !/^[0-9a-f]{40}$/.test(sourceCommit ?? '')
@@ -197,7 +197,11 @@ export async function acquireQualificationMaterials({
     || distribution?.source?.ref !== sourceRef || distribution?.source?.commit !== sourceCommit)) {
     reject('candidate material source differs');
   }
-  const materialContext = { productionCandidate, distribution, architectureReceipt };
+  const qualifying = sourceRef === 'refs/heads/main' && !productionCandidate;
+  if (qualifying ? (qualificationSource?.ref !== sourceRef
+    || qualificationSource?.commit !== sourceCommit || distribution !== undefined)
+    : qualificationSource !== undefined) reject('qualification material source differs');
+  const materialContext = { productionCandidate, distribution, architectureReceipt, qualificationSource };
   const rustRecords = implementation.rustMaterials(target, materialContext);
   const request = (descriptor) => fetchQualificationResource(descriptor,
     { fetchImpl, requestTimeoutMs });

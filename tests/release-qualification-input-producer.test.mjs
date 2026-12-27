@@ -1,22 +1,26 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { canonicalBounded, parseCanonical, sha256 } from '../scripts/distribution-release/canonical.mjs';
+import { fileURLToPath } from 'node:url';
+import { rustMaterials } from '../scripts/distribution/rust-materials.mjs';
+import { acquireQualificationMaterials } from '../scripts/distribution-release/acquire-qualification-materials.mjs';
+import { canonicalBounded, sha256 } from '../scripts/distribution-release/canonical.mjs';
 import { compileReleaseQualification } from '../scripts/distribution-release/compile-release-qualification.mjs';
 import { createReleaseQualificationInput } from '../scripts/distribution-release/create-release-qualification-input.mjs';
 import { qualificationHostEnvironment } from '../scripts/distribution-release/observe-qualification-tools.mjs';
+import { loadQualificationRecipe } from '../scripts/distribution-release/run-release-qualification.mjs';
+import { validateReleaseQualificationInput } from '../scripts/distribution-release/validate-release-qualification-input.mjs';
 import { windowsQualificationEnvironment } from './release-qualification-fixture.mjs';
 
 const COMMIT = 'a'.repeat(40);
 const TREE = 'b'.repeat(40);
-const RECIPE = Buffer.from(`${canonicalBounded({
-  ...parseCanonical(readFileSync(new URL(
-    '../scripts/distribution/release-recipe-v1.json', import.meta.url,
-  ), 'utf8')),
-  productionAdmission: 'forbidden', status: 'qualification-proposal',
-})}\n`);
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const PATH = 'scripts/distribution/qualification-recipe-v1.json';
+const RECIPE = readFileSync(join(ROOT, PATH));
+const PRODUCTION = readFileSync(join(ROOT, 'scripts/distribution/release-recipe-v1.json'));
 
 function bytes(value) {
   return Buffer.from(`${canonicalBounded(value)}\n`);
@@ -94,10 +98,68 @@ test('rejects receipt drift and production recipe admission', () => {
   assert.throws(() => createReleaseQualificationInput(drift));
 
   const production = fixture();
-  const recipe = JSON.parse(production.recipeBytes.toString('utf8'));
-  recipe.productionAdmission = 'allowed';
-  production.recipeBytes = bytes(recipe);
+  production.recipeBytes = PRODUCTION;
   assert.throws(() => createReleaseQualificationInput(production), /recipe proposal differs/);
+});
+
+test('loads the pinned proposal from the admitted Git revision for both targets', () => {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, windowsHide: true });
+  const [commit, tree] = git('rev-parse', 'HEAD', 'HEAD^{tree}').toString().trim().split('\n');
+  const source = { commit, tree, ref: 'refs/heads/main' };
+  assert.equal(sha256(PRODUCTION), '0f522abd343ba4e3c07a38d93c778fa7a0e30aac2295abe1f075091f6b6d7db1');
+  assert.deepEqual(JSON.parse(RECIPE).compile, JSON.parse(PRODUCTION).compile);
+  for (const target of ['x86_64-unknown-linux-gnu', 'x86_64-pc-windows-msvc']) {
+    const options = { sourceRoot: ROOT, source, target };
+    const recipeBytes = loadQualificationRecipe(options);
+    assert.deepEqual(recipeBytes, git('show', commit + ':' + PATH));
+    const value = fixture();
+    if (target === 'x86_64-pc-windows-msvc') {
+      value.tools.hostEnvironment = qualificationHostEnvironment(target, windowsQualificationEnvironment());
+    }
+    const input = createReleaseQualificationInput({ ...value, recipeBytes, target });
+    assert.deepEqual(input.recipeProposal, { gitPath: PATH, size: RECIPE.length, sha256: sha256(RECIPE) });
+    for (const key of ['commit', 'tree']) {
+      assert.throws(() => loadQualificationRecipe({ ...options, source: { ...source, [key]: '0'.repeat(40) } }),
+        /qualification checkout differs/);
+    }
+    for (const change of [{ gitPath: 'scripts/distribution/release-recipe-v1.json' },
+      { size: RECIPE.length + 1 }, { sha256: sha256(PRODUCTION) }]) {
+      assert.throws(() => validateReleaseQualificationInput({ ...input,
+        recipeProposal: { ...input.recipeProposal, ...change } }), /QUALIFICATION-INPUT-SCHEMA/);
+    }
+  }
+});
+
+test('binds both Rust selections to the reviewed workspace before any requests', async () => {
+  const architectureReceipt = JSON.parse(fixture().architectureBytes);
+  const qualificationSource = architectureReceipt.source;
+  for (const entry of architectureReceipt.inputs) {
+    const data = readFileSync(join(ROOT, entry.logicalPath));
+    Object.assign(entry, { size: data.length, sha256: sha256(data) });
+  }
+  for (const [target, count] of [['x86_64-unknown-linux-gnu', 163], ['x86_64-pc-windows-msvc', 170]]) {
+    const context = { qualificationSource, architectureReceipt };
+    const records = rustMaterials(target, context);
+    assert.equal(records.length, count);
+    assert.deepEqual(records.filter(({ name }) => name === 'wasmtime').map(({ version }) => version),
+      ['48.0.12']);
+    assert.throws(() => rustMaterials(target, { ...context, productionCandidate: true }), /source binding/);
+    let requests = 0;
+    const options = { sourceRoot: ROOT, target, sourceRef: qualificationSource.ref,
+      sourceCommit: qualificationSource.commit, fetchImpl() { requests += 1; } };
+    await assert.rejects(acquireQualificationMaterials(options), /qualification material source differs/);
+    for (const change of [
+      receipt => { receipt.inputs[0].sha256 = 'f'.repeat(64); },
+      receipt => { receipt.source.tree = 'e'.repeat(40); },
+      receipt => { receipt.productionAdmission = 'allowed'; },
+    ]) {
+      const receipt = structuredClone(architectureReceipt);
+      change(receipt);
+      await assert.rejects(acquireQualificationMaterials({ ...options, qualificationSource,
+        architectureReceipt: receipt }), /qualification Rust material source binding/);
+    }
+    assert.equal(requests, 0);
+  }
 });
 
 test('retains bounded observed Windows developer environment through isolated compile', (t) => {

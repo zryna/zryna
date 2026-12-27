@@ -3,7 +3,7 @@ import { exactKeys, parseCanonical, sha256 } from '../distribution/canonical.mjs
 import { canonicalBounded } from './canonical.mjs';
 import { validateReleaseQualificationArchitecture } from './validate-release-qualification-architecture.mjs';
 import { validateReleaseQualificationGates } from './validate-release-qualification-gates.mjs';
-import { validateReleaseQualificationInput } from './validate-release-qualification-input.mjs';
+import { QUALIFICATION_RECIPE, validateReleaseQualificationInput } from './validate-release-qualification-input.mjs';
 import { validateReleaseQualificationSourceText } from './validate-release-qualification-source.mjs';
 
 function reject(message) {
@@ -47,7 +47,9 @@ function materialDescriptor(file, target) {
     role, material: origin, licenses: licenses(file.path, role, origin) };
 }
 
-function recipe(bytes, target) {
+export function validateQualificationRecipe(bytes, target) {
+  if (!Buffer.isBuffer(bytes) || bytes.length !== QUALIFICATION_RECIPE.size
+    || sha256(bytes) !== QUALIFICATION_RECIPE.sha256) reject('qualification recipe proposal differs');
   const value = parseCanonical(bytes);
   exactKeys(value, ['compile', 'format', 'productionAdmission', 'status', 'versionCandidate']);
   exactKeys(value.compile, ['argv', 'targets']);
@@ -87,7 +89,7 @@ export function createReleaseQualificationInput({
   const source = validateReleaseQualificationSourceText(sourceBytes.toString('utf8'));
   const architecture = validateReleaseQualificationArchitecture(parseCanonical(architectureBytes));
   const gates = validateReleaseQualificationGates(parseCanonical(gateBytes));
-  const proposal = recipe(recipeBytes, target);
+  const proposal = validateQualificationRecipe(recipeBytes, target);
   if (!proposal.target || architecture.source.commit !== source.source.commit
     || architecture.source.tree !== source.source.tree || gates.sourceCommit !== source.source.commit) {
     reject('qualification source projections differ');
@@ -115,8 +117,7 @@ export function createReleaseQualificationInput({
         version: '2022', architecture: 'x86_64', runtime: 'operating-system-ucrt' } }
       : { triple: target, platformBaseline: { os: 'linux', distribution: 'ubuntu',
         version: '24.04', architecture: 'x86_64' } },
-    recipeProposal: { gitPath: 'scripts/distribution/release-recipe-v1.json',
-      size: recipeBytes.length, sha256: sha256(recipeBytes) },
+    recipeProposal: { ...QUALIFICATION_RECIPE },
     sourceReceipt,
     architectureReceipt,
     gateReceipt,

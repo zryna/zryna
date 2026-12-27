@@ -274,6 +274,19 @@ comparison remain required acceptance evidence; these limits do not establish re
 
 ## Materials, host qualification and remaining acceptance
 
+The protected-main qualification workflow reads
+`scripts/distribution/qualification-recipe-v1.json` from the admitted Git commit. The
+qualification input schema pins its path, byte length and SHA-256. This proposal keeps
+`productionAdmission` set to `forbidden`. The separate production recipe remains frozen.
+Before bootstrap, the runner checks the checkout commit and tree, gate revision, proposal
+bytes and the four workspace files in `scripts/distribution/rust-security-binding-v1.json`.
+Before requesting release materials, it matches the architecture receipt to that source
+and binding. Acquisition and license extraction both use the selected target in
+`materials-rust-security-candidate-v1.json`. Run `pnpm qualification:rust-closure` after
+`cargo fetch --locked` to compare both inventories with the offline Cargo graphs.
+A lock change requires reviewing the binding and inventories together. Matching replica
+archives demonstrate reproducibility of that candidate and confer no publication rights.
+
 [Bootstrap material evidence](BETA_BOOTSTRAP_MATERIALS.md) records the current pins, extracted
 package/license hashes, upstream platform floor and remaining provenance checks. It distinguishes
 upstream requirements from Zryna clean-host evidence. The release version and supported baseline

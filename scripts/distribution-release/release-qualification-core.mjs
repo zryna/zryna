@@ -170,6 +170,17 @@ export async function verifyQualification(archive, expected, suppliedPrimitives)
   if (!get('qualification/input.json').data.equals(expected.binding)) {
     reject('decoded qualification binding differs');
   }
+  const restored = prepareQualification(input, input.materials.files.map(({ path }) => get(path)), {
+    source: get('qualification/source.json').data,
+    architecture: get('qualification/architecture.json').data,
+    gates: get('qualification/gates.json').data,
+  });
+  if (files.length !== restored.payload.length + 3 || get(paths.cli).mode !== 0o755
+    || get('qualification/inventory.json').mode !== 0o644
+    || get('qualification/checksums.sha256').mode !== 0o644
+    || restored.payload.some(({ path, mode }) => get(path).mode !== mode)) {
+    reject('decoded qualification payload differs');
+  }
   const inventory = parseCanonical(get('qualification/inventory.json').data.toString('utf8'));
   if (inventory.format !== 'zryna.release-qualification-inventory.v1'
     || inventory.status !== 'qualification-only' || inventory.productionAdmission !== 'forbidden') {
