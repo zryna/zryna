@@ -1,10 +1,12 @@
 """Build a private userspace for one reviewed Linux fixture. No host package changes."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode = True
 from capture_io import Directory, REPORT_LIMIT, parse_json, read, sha
@@ -40,7 +42,21 @@ def image_id(stage):
     return value
 
 
-def command(stage, sysroot, registry, *, collect):
+def binding(stage, sysroot, registry, recipe, image):
+    fields = [str(stage), str(sysroot), str(registry), sha(recipe), image, WARM, OVERRIDES,
+              {name: os.environ[name] for name in CONTEXT}]
+    return sha(json.dumps(fields, sort_keys=True).encode()).encode('ascii')
+
+
+def timed(label, args, **kwargs):
+    start = time.monotonic()
+    try:
+        subprocess.run(args, check=True, **kwargs)
+    finally:
+        print(f'Ordinary fixture {label} elapsed {time.monotonic() - start:.3f}s', flush=True)
+
+
+def command(stage, sysroot, registry, *, collect, image):
     if os.getuid() == 0 or os.getgid() == 0:
         raise ValueError('the ordinary fixture requires an unprivileged runner')
     args = ['docker', 'run', '--rm', '--pull=never', '--network=none', '--read-only',
@@ -64,7 +80,9 @@ def command(stage, sysroot, registry, *, collect):
         settings['RUSTC'] = TOOLCHAIN + '/bin/rustc'
     for key, value in settings.items():
         args += ['--env', key + '=' + value]
-    return [*args, image_id(stage), *(COLLECT if collect else WARM)]
+    if image != image_id(stage):
+        raise ValueError('ordinary fixture image changed')
+    return [*args, image, *(COLLECT if collect else WARM)]
 
 
 def prepare(stage, sysroot, registry):
@@ -74,23 +92,31 @@ def prepare(stage, sysroot, registry):
     recipe = read(RECIPE, 8192)
     # Stdin carries only the recipe. Neither the checkout nor a credentials directory
     # is part of the build context. The public certificate bundle is a build mount.
-    subprocess.run(['docker', 'build', '--iidfile', str(stage / 'image'),
-                    '--secret', 'id=roots,src=' + ROOTS, '-'], input=recipe, check=True)
-    print('Ordinary fixture recipe', sha(recipe), 'image', image_id(stage), flush=True)
+    timed('build', ['docker', 'build', '--iidfile', str(stage / 'image'),
+                    '--secret', 'id=roots,src=' + ROOTS, '-'], input=recipe)
+    image = image_id(stage)
+    print('Ordinary fixture recipe', sha(recipe), 'image', image, flush=True)
     # Populate a new job-local target. The collector checks the full Cargo inputs
     # again and compiles its own product. No test executable is selected here.
-    subprocess.run(command(stage, sysroot, registry, collect=False), check=True)
+    ready = binding(stage, sysroot, registry, recipe, image)
+    timed('warm-up', command(stage, sysroot, registry, collect=False, image=image))
+    with Directory(stage) as held:
+        held.write('ready', ready)
 
 
 def execute(stage, sysroot, registry):
+    image = image_id(stage)
+    expected = binding(stage, sysroot, registry, read(RECIPE, 8192), image)
+    if read(stage / 'ready', len(expected)) != expected:
+        raise ValueError('mismatched ordinary fixture preparation')
     destination = stage.parent / OUTPUT
     if os.path.lexists(destination):
         raise FileExistsError(destination)
     output = stage / 'output'
     output.mkdir(mode=0o700)
-    print('Ordinary fixture image', image_id(stage), flush=True)
+    print('Ordinary fixture image', image, flush=True)
     try:
-        subprocess.run(command(stage, sysroot, registry, collect=True), check=True)
+        subprocess.run(command(stage, sysroot, registry, collect=True, image=image), check=True)
     finally:
         # Preserve the collector's diagnostic directory on failure as well.
         captured = output / OUTPUT

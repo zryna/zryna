@@ -24,14 +24,21 @@ class OrdinaryUserspaceTests(unittest.TestCase):
         self.rust.mkdir()
         self.registry.mkdir()
         self.image = 'sha256:' + '4e' * 32
+        variables = patch.dict(os.environ, {name: 'current' for name in env.CONTEXT})
+        variables.start()
+        self.addCleanup(variables.stop)
         for name in ('getuid', 'getgid'):
             identity = patch.object(os, name, return_value=1001)
             identity.start()
             self.addCleanup(identity.stop)
 
     def setup_image(self):
-        (self.stage / 'build').mkdir(parents=True)
-        (self.stage / 'image').write_text(self.image)
+        def build(args, **kwargs):
+            if args[1] == 'build':
+                (self.stage / 'image').write_text(self.image)
+
+        with patch.object(subprocess, 'run', side_effect=build):
+            env.prepare(self.stage, self.rust, self.registry)
 
     def test_build_has_no_checkout_context_and_warms_only_a_private_target(self):
         def build(args, **kwargs):
@@ -40,7 +47,7 @@ class OrdinaryUserspaceTests(unittest.TestCase):
                 self.assertEqual(args, ['docker', 'build', '--iidfile', str(self.stage / 'image'),
                     '--secret', 'id=roots,src=/etc/ssl/certs/ca-certificates.crt', '-'])
                 self.assertEqual(sha(kwargs['input']),
-                    '4d0b29e5445b3eaaae527f066ced601ed6eb13fa4d1e643e914076d98cc71b45')
+                    '40ab21b1b374a63e4993ff9619dc49dfcbea6e83b096c319f13ff0dfd74e92b3')
                 (self.stage / 'image').write_text(self.image + '\n')
             else:
                 self.assertEqual(args[args.index(self.image) + 1:], [
@@ -60,7 +67,7 @@ class OrdinaryUserspaceTests(unittest.TestCase):
     def test_collect_keeps_the_real_entrypoint_and_receives_only_selected_inputs(self):
         self.setup_image()
         (self.stage / 'output').mkdir()
-        args = env.command(self.stage, self.rust, self.registry, collect=True)
+        args = env.command(self.stage, self.rust, self.registry, collect=True, image=self.image)
         self.assertEqual(args[:3], ['docker', 'run', '--rm'])
         for flag in ('--pull=never', '--network=none', '--read-only', '--cap-drop=ALL',
                      '--security-opt=no-new-privileges=true', 'CARGO_NET_OFFLINE=true',
@@ -87,7 +94,7 @@ class OrdinaryUserspaceTests(unittest.TestCase):
         for value in ('ubuntu:latest', 'abcd', '--help', self.image + '\nextra', self.image.upper()):
             (self.stage / 'image').write_text(value)
             with self.assertRaises(ValueError):
-                env.command(self.stage, self.rust, self.registry, collect=False)
+                env.command(self.stage, self.rust, self.registry, collect=False, image=self.image)
         (self.stage / 'image').write_text(self.image)
         alias = self.root / 'alias'
         alias.symlink_to(self.registry)
@@ -95,9 +102,9 @@ class OrdinaryUserspaceTests(unittest.TestCase):
         variant.mkdir()
         for invalid in (alias, variant, Path('.'), self.root / 'absent'):
             with self.assertRaises(ValueError):
-                env.command(self.stage, self.rust, invalid, collect=False)
+                env.command(self.stage, self.rust, invalid, collect=False, image=self.image)
         with patch.object(os, 'getuid', return_value=0), self.assertRaises(ValueError):
-            env.command(self.stage, self.rust, self.registry, collect=False)
+            env.command(self.stage, self.rust, self.registry, collect=False, image=self.image)
 
     def test_failed_compile_cannot_become_a_success_or_lose_the_diagnostic(self):
         self.setup_image()
@@ -126,6 +133,46 @@ class OrdinaryUserspaceTests(unittest.TestCase):
                 'candidate': 'other', 'checkoutCommit': 'other'}))
 
         with patch.object(subprocess, 'run', side_effect=wrong_revision), \
-                patch.dict(os.environ, {'M5_PREFIX_CANDIDATE': 'current'}), \
                 self.assertRaises(ValueError):
             env.execute(self.stage, self.rust, self.registry)
+
+    def test_interrupted_build_or_warm_up_cannot_start_collection(self):
+        for step in ('build', 'run'):
+            stage = self.root / step
+
+            def interrupt(args, **kwargs):
+                if args[1] == 'build':
+                    (stage / 'image').write_text(self.image)
+                if args[1] == step:
+                    raise subprocess.CalledProcessError(1, 'docker')
+
+            with self.subTest(step=step), patch.object(subprocess, 'run', side_effect=interrupt) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    env.prepare(stage, self.rust, self.registry)
+                run.reset_mock()
+                with self.assertRaises(FileNotFoundError):
+                    env.execute(stage, self.rust, self.registry)
+                run.assert_not_called()
+                self.assertFalse((stage / 'output').exists())
+
+    def test_only_matching_complete_preparation_can_start_collection(self):
+        self.setup_image()
+
+        def refused():
+            with patch.object(subprocess, 'run') as run, self.assertRaises(ValueError):
+                env.execute(self.stage, self.rust, self.registry)
+            run.assert_not_called()
+            self.assertFalse((self.stage / 'output').exists())
+
+        for name in env.CONTEXT:
+            with self.subTest(name=name), patch.dict(os.environ, {name: 'different'}):
+                refused()
+        recipe = self.root / 'recipe'
+        recipe.write_bytes(env.RECIPE.read_bytes() + b'\n')
+        with patch.object(env, 'RECIPE', recipe):
+            refused()
+        (self.stage / 'image').write_text('sha256:' + 'e4' * 32)
+        refused()
+        (self.stage / 'image').write_text(self.image)
+        (self.stage / 'ready').write_bytes(b'partial')
+        refused()
