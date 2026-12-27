@@ -46,7 +46,25 @@ function renderedName(template, row) {
   return name;
 }
 
-function requiredOnFullDispatch(condition) {
+const portableNeeds = new Map([
+  ['portable-setup', ['route-contracts', 'm0']],
+  ['m6-installed-editor', ['route-contracts', 'portable-setup']],
+  ['portable-results', ['route-contracts', 'm0', 'portable-setup', 'm6-installed-editor']],
+]);
+
+function requiredOnFullDispatch(file, key, job, jobs) {
+  if (file === '.github/workflows/ci.yml' && portableNeeds.has(key)) {
+    // Full runs must include both host workflows and their result check.
+    for (const id of portableNeeds.keys()) assert(Object.hasOwn(jobs, id), 'incomplete portable route');
+    const needs = portableNeeds.get(key);
+    assert.deepEqual(job.needs, needs, 'unexpected portable prerequisites');
+    const prerequisite = key === 'm6-installed-editor' ? 'portable-setup' : 'm0';
+    const expected = "${{ !cancelled() && needs.route-contracts.result == 'success' && "
+      + "needs.route-contracts.outputs.distribution_release == 'true' && needs." + prerequisite + ".result == 'success' }}";
+    assert.equal(job.if, expected, 'unsupported portable job condition');
+    return;
+  }
+  const condition = job.if;
   if (condition === undefined || condition === 'always()') return;
   assert(typeof condition === 'string' && /^needs\.route-contracts\.outputs\.(?:diagnostics|distribution_release|package_release|provider_v4|wit|m4) == 'true'$/u.test(condition),
     'unsupported job condition; review its full-main required outcome explicitly');
@@ -83,7 +101,7 @@ export async function loadPublicationWorkflowInventory({ repository, source, roo
     const { workflow } = workflows.get(file);
     for (const [key, job] of Object.entries(workflow.jobs)) {
       assert(/^[A-Za-z0-9_-]+$/u.test(key) && job && typeof job === 'object' && !Array.isArray(job), 'static job definition');
-      requiredOnFullDispatch(job.if);
+      requiredOnFullDispatch(file, key, job, workflow.jobs);
       for (const row of matrixRows(job.strategy?.matrix)) {
         const name = `${prefix}${renderedName(job.name ?? key, row)}`;
         if (job.uses !== undefined) {

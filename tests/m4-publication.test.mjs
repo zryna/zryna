@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { loadPublicationWorkflowInventory } from '../scripts/m4/publication-workflows.mjs';
+import { readFileSync } from 'node:fs';
+import { loadPublicationWorkflowInventory, verifyCompletePublicationJobs } from '../scripts/m4/publication-workflows.mjs';
 import { authenticatePublicationFoundation } from '../scripts/m4/verify-publication.mjs';
 import { downloadPublicationArchive } from '../scripts/m4/retain-publication.mjs';
 import { digest } from '../scripts/m4/registry-files.mjs';
@@ -182,4 +183,40 @@ test('source-derived inventory rejects dynamic matrices, unreviewed conditions, 
   ]) { const sources = { ...workflowSource }; mutate(sources); await assert.rejects(() => inventory(sources)); }
   await assert.rejects(() => loadPublicationWorkflowInventory({ repository: 'zryna/zryna', source,
     root: '/independent-fixture', api: workflowApi(workflowSource), readWorkflow: file => Buffer.from(workflowSource[file] + '# substituted bytes\n') }));
+});
+
+test('full dispatch counts the portable jobs and rejects an incomplete or weakened route', async () => {
+  const entry = '.github/workflows/ci.yml';
+  const files = ['ci', 'portable-setup', 'm6-installed-editor', 'browser-conformance', 'installed-command-h1'];
+  const workflows = Object.fromEntries(files.map(name => {
+    const path = `.github/workflows/${name}.yml`;
+    return [path, readFileSync(new URL('../' + path, import.meta.url), 'utf8')];
+  }));
+  const inventory = sources => loadPublicationWorkflowInventory({ repository: 'zryna/zryna', source,
+    root: '/independent-fixture', api: workflowApi(sources), readWorkflow: file => Buffer.from(sources[file]) });
+  const expected = await inventory(workflows);
+  const portable = expected.jobs.filter(job => job.name.startsWith('portable setup / ')
+    || job.name.startsWith('m6 installed editor / ') || job.name === 'portable verification results');
+  assert.equal(portable.length, 7);
+  const run = { runId: 5, attempt: 1, commit: source.commit };
+  const jobs = expected.jobs.map(({ name }) => ({ name, run_id: 5, run_attempt: 1,
+    head_sha: source.commit, status: 'completed', conclusion: 'success' }));
+  const verify = rows => verifyCompletePublicationJobs({ total_count: rows.length, jobs: rows }, expected, run);
+  verify(jobs);
+  for (const { name } of portable) {
+    assert.throws(() => verify(jobs.filter(job => job.name !== name)));
+    assert.throws(() => verify(jobs.map(job => job.name === name ? { ...job, conclusion: 'skipped' } : job)));
+  }
+  for (const [before, after] of [
+    ['!cancelled()', 'always()'],
+    ["needs.m0.result == 'success'", "needs.m0.result != 'failure'"],
+    ["needs.portable-setup.result == 'success'", "needs.m0.result == 'success'"],
+    ['needs: [route-contracts, portable-setup]', 'needs: [route-contracts, m0]'],
+    ['  portable-results:', '  renamed-results:'],
+    ['  fast-contracts:', '  extra:\n    if: ' + workflows[entry].split('    if: ')[1].split('\n')[0] + '\n  fast-contracts:'],
+  ]) {
+    const changed = workflows[entry].replace(before, after);
+    assert.notEqual(changed, workflows[entry]);
+    await assert.rejects(() => inventory({ ...workflows, [entry]: changed }));
+  }
 });

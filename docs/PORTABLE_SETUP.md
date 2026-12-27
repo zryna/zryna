@@ -146,6 +146,19 @@ close the candidate window normally and remove only the candidate installation a
 profile after retaining any outputs you want. Never remove your separate project folder. No PATH,
 system installation, security policy or existing editor profile was changed.
 
+## Portable checks on pull requests
+
+An editor or setup change selects distribution verification. After routing and M0 pass,
+CI builds and accepts the portable setup on Ubuntu 24.04 and Windows Server 2022. The
+installed editor checks then download the matching setup from the same run. An unrelated
+provider check can be skipped. For a selected route, check that both host pairs and
+**portable verification results** passed. A skipped setup or editor job fails that final
+check. Cancelled runs and changes outside the distribution route provide no setup evidence.
+
+Workflow changes select every lane. For release or publication evidence, run the full
+manual CI workflow on the intended revision with its trusted ancestor as `structure_base`.
+A selective pull request run only covers the lanes it selected.
+
 ## Building and reproduction (developers only)
 
 Building requires pinned Rust 1.97.1, Node 22.22.1, pnpm 11.18.0, the platform linker, Git and
