@@ -14,7 +14,12 @@ use zryna_source::NormalizedSourcePath;
 
 #[path = "semantic_context/graph.rs"]
 mod graph;
+#[path = "semantic_context/ownership.rs"]
+mod ownership;
 
+#[cfg(test)]
+#[path = "semantic_context/profile_tests.rs"]
+mod profile_tests;
 #[cfg(test)]
 #[path = "semantic_context/tests.rs"]
 mod tests;
@@ -46,7 +51,15 @@ impl Failure {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Profile {
+    ControlFlow,
+    Ownership,
+    Generics,
+}
+
 struct Query {
+    profile: Profile,
     entry: NormalizedSourcePath,
     focus: Option<(NormalizedSourcePath, String)>,
     revision: Option<String>,
@@ -63,12 +76,21 @@ fn path(text: &str) -> Result<NormalizedSourcePath, Failure> {
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Query, Failure> {
     let invalid = || Failure::new("invalid-arguments");
     let entry = path(&args.next().ok_or_else(invalid)?)?;
+    let mut profile = None;
     let mut focus = None;
     let mut revision = None;
     let mut budget = None;
     while let Some(option) = args.next() {
         let value = args.next().ok_or_else(invalid)?;
         match option.as_str() {
+            "--profile" if profile.is_none() => {
+                profile = Some(match value.as_str() {
+                    "control-flow-v1" => Profile::ControlFlow,
+                    "data-ownership-v1" => Profile::Ownership,
+                    "bounded-generics-v1" => Profile::Generics,
+                    _ => return Err(Failure::new("unsupported-profile")),
+                });
+            }
             "--focus" if focus.is_none() => {
                 let (module, name) = value.split_once("::").ok_or_else(invalid)?;
                 if name.is_empty() || name.contains(':') {
@@ -94,37 +116,69 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Query, Failure> {
             _ => return Err(invalid()),
         }
     }
-    Ok(Query { entry, focus, revision, max_bytes: budget.unwrap_or(4096) })
+    Ok(Query {
+        profile: profile.unwrap_or(Profile::ControlFlow),
+        entry,
+        focus,
+        revision,
+        max_bytes: budget.unwrap_or(4096),
+    })
 }
 
 fn query(root: &Path, request: &Query) -> Result<Vec<u8>, Failure> {
     let workspace =
         WorkspaceSourceRoot::capture(root).map_err(|error| Failure::rejected(&[error]))?;
-    let snapshot = capture_native_workspace_sources(&workspace, request.entry.clone())
+    match request.profile {
+        Profile::ControlFlow => control_flow(&workspace, request),
+        Profile::Ownership => ownership::query(&workspace, request),
+        Profile::Generics => workspace
+            .bounded_generic_context(
+                request.entry.clone(),
+                request.focus.as_ref().map(|(path, name)| (path, name.as_str())),
+                request.revision.as_deref(),
+                request.max_bytes,
+            )
+            .map_err(|error| Failure::rejected(error.diagnostics()))?
+            .map_err(Failure::new),
+    }
+}
+
+fn control_flow(workspace: &WorkspaceSourceRoot, request: &Query) -> Result<Vec<u8>, Failure> {
+    let snapshot = capture_native_workspace_sources(workspace, request.entry.clone())
         .and_then(zryna_driver::NativeSourceSnapshot::verify_v3)
         .map_err(|error| Failure::source(&error))?;
     let closure = snapshot.closure();
     let revision = graph::digest(closure.graph_sha256());
-    if request.revision.as_ref().is_some_and(|prior| *prior != revision) {
+    check_revision(request, &revision)?;
+    let result = graph::project(closure, request, &revision)?;
+    let bytes = encode(&result, request.max_bytes)?;
+    snapshot.revalidate().map_err(|error| Failure::source(&error))?;
+    Ok(bytes)
+}
+
+fn check_revision(request: &Query, revision: &str) -> Result<(), Failure> {
+    if request.revision.as_deref().is_some_and(|prior| prior != revision) {
         return Err(Failure::new("stale-revision"));
     }
-    let result = graph::project(closure, request, &revision)?;
+    Ok(())
+}
+
+fn encode(result: &impl Serialize, max_bytes: usize) -> Result<Vec<u8>, Failure> {
     // Bound writes, including the newline, without publishing a prefix on failure.
-    let mut bytes = vec![0; request.max_bytes];
+    let mut bytes = vec![0; max_bytes];
     let mut remaining = bytes.as_mut_slice();
-    serde_json::to_writer(&mut remaining, &result)
+    serde_json::to_writer(&mut remaining, result)
         .map_err(|_| Failure::new("response-too-large"))?;
     remaining.write_all(b"\n").map_err(|_| Failure::new("response-too-large"))?;
-    let written = request.max_bytes - remaining.len();
+    let written = max_bytes - remaining.len();
     bytes.truncate(written);
-    snapshot.revalidate().map_err(|error| Failure::source(&error))?;
     Ok(bytes)
 }
 
 fn run() -> Result<(), Failure> {
     let mut args = Vec::new();
     for arg in env::args_os().skip(1) {
-        if args.len() == 7 || arg.len() > 4096 {
+        if args.len() == 9 || arg.len() > 4096 {
             return Err(Failure::new("invalid-arguments"));
         }
         args.push(arg.into_string().map_err(|_| Failure::new("invalid-arguments"))?);

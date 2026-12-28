@@ -1,8 +1,8 @@
 //! Bounded fixed-point reads and a fresh whole-map V5 verification before source issuance.
 use super::{
-    BTreeMap, BTreeSet, CommandFailure, Discovery, DiscoveryFailure, Duration, EdgeIdentity,
-    HashSet, Instant, ModuleClosureError, ModuleRecord, ModuleSourceSession, NormalizedSourcePath,
-    SourceMap, VerifiedFrontendProviderV5, VerifiedGenericClosure, graph, imports, limits, support,
+    BTreeMap, BTreeSet, ClosureSyntax, CommandFailure, Discovery, DiscoveryFailure, Duration,
+    EdgeIdentity, HashSet, Instant, ModuleClosureError, ModuleRecord, ModuleSourceSession,
+    NormalizedSourcePath, SourceMap, VerifiedGenericClosure, graph, imports, limits, support,
 };
 use support::{add, budget, checkpoint, diagnostic, invariant, rejected, remaining, snapshot};
 use zryna_source::SourceFileInput;
@@ -12,7 +12,7 @@ use crate::{MAX_MODULE_DISCOVERY_ROUNDS, MAX_MODULE_FILES};
 pub(super) fn discover(
     session: &mut impl ModuleSourceSession,
     entry: NormalizedSourcePath,
-    frontend: &(impl VerifiedFrontendProviderV5 + ?Sized),
+    frontend: ClosureSyntax<'_>,
     now: &mut impl FnMut() -> Instant,
     limit: Duration,
     outer: &dyn Fn() -> Result<(), CommandFailure>,
@@ -49,7 +49,7 @@ pub(super) fn discover(
 fn finish(
     session: &mut impl ModuleSourceSession,
     entry: NormalizedSourcePath,
-    frontend: &(impl VerifiedFrontendProviderV5 + ?Sized),
+    frontend: ClosureSyntax<'_>,
     clock: (Instant, &mut impl FnMut() -> Instant, Duration),
     mut state: Discovery,
     outer: &dyn Fn() -> Result<(), CommandFailure>,
@@ -65,11 +65,7 @@ fn finish(
     let sources = SourceMap::build(inputs).map_err(|_| invariant())?;
     checkpoint(session, &sources, outer)?;
     let syntax = frontend
-        .analyze_verified_v5_with_timeout(
-            &sources,
-            remaining(started, now(), frontend.minimum_analysis_timeout(), limit)?,
-        )
-        .map_err(ModuleClosureError::Frontend)?;
+        .analyze(&sources, remaining(started, now(), frontend.minimum_timeout(), limit)?)?;
     remaining(started, now(), Duration::ZERO, limit)?;
     snapshot(&syntax, &sources)?;
     checkpoint(session, &sources, outer)?;
