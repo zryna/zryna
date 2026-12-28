@@ -1,8 +1,8 @@
 //! One prepaid real analysis and exact imports from that unchanged batch.
 use super::super::{
-    BTreeMap, BTreeSet, CommandFailure, DiscoveredSource, Discovery, DiscoveryFailure, Duration,
-    Import, Instant, ModuleClosureError, ModuleSourceSession, NormalizedSourcePath, SourceMap,
-    VerifiedFrontendProviderV5, imports, limits, support,
+    BTreeMap, BTreeSet, ClosureSyntax, CommandFailure, DiscoveredSource, Discovery,
+    DiscoveryFailure, Duration, Import, Instant, ModuleClosureError, ModuleSourceSession,
+    NormalizedSourcePath, SourceMap, imports, limits, support,
 };
 use crate::{MAX_MODULE_FILES, workspace_source::StableSource};
 use support::{
@@ -12,7 +12,7 @@ use zryna_source::SourceFileInput;
 type SourceBatch = (Vec<SourceFileInput>, BTreeMap<NormalizedSourcePath, StableSource>, usize);
 pub(super) fn step(
     session: &mut impl ModuleSourceSession,
-    frontend: &(impl VerifiedFrontendProviderV5 + ?Sized),
+    frontend: ClosureSyntax<'_>,
     clock: (Instant, &mut impl FnMut() -> Instant, Duration),
     state: &mut Discovery,
     outer: &dyn Fn() -> Result<(), CommandFailure>,
@@ -24,11 +24,7 @@ pub(super) fn step(
     let sources = SourceMap::build(inputs).map_err(|_| invariant())?;
     checkpoint(session, &sources, outer)?;
     let syntax = frontend
-        .analyze_verified_v5_with_timeout(
-            &sources,
-            remaining(started, now(), frontend.minimum_analysis_timeout(), limit)?,
-        )
-        .map_err(ModuleClosureError::Frontend)?;
+        .analyze(&sources, remaining(started, now(), frontend.minimum_timeout(), limit)?)?;
     remaining(started, now(), Duration::ZERO, limit)?;
     snapshot(&syntax, &sources)?;
     checkpoint(session, &sources, outer)?;

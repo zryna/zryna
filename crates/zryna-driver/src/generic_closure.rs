@@ -10,12 +10,15 @@ use std::{
 };
 use zryna_frontend::{VerifiedFrontendProviderV5, syntax_v5};
 use zryna_source::{NormalizedSourcePath, SourceMap, UntrustedSpan};
+mod context;
 mod discovery;
 mod graph;
 mod imports;
 mod limits;
 mod support;
+mod syntax;
 use support::{failure, invariant};
+use syntax::ClosureSyntax;
 
 enum DiscoveryFailure {
     Source(ModuleClosureError),
@@ -103,7 +106,7 @@ impl VerifiedGenericClosure {
 pub(crate) fn with_closure<R>(
     root: &impl ModuleSourceRoot,
     entry: NormalizedSourcePath,
-    frontend: &(impl VerifiedFrontendProviderV5 + ?Sized),
+    frontend: &dyn VerifiedFrontendProviderV5,
     outer_checkpoint: &dyn Fn() -> Result<(), CommandFailure>,
     inspect: impl FnOnce(
         &VerifiedGenericClosure,
@@ -126,7 +129,7 @@ pub(crate) fn with_closure<R>(
 fn with_clock<R>(
     root: &impl ModuleSourceRoot,
     entry: NormalizedSourcePath,
-    frontend: &(impl VerifiedFrontendProviderV5 + ?Sized),
+    frontend: &dyn VerifiedFrontendProviderV5,
     outer_checkpoint: &dyn Fn() -> Result<(), CommandFailure>,
     now: impl FnMut() -> Instant,
     limit: Duration,
@@ -138,7 +141,7 @@ fn with_clock<R>(
     with_clock_terminal(
         root,
         entry,
-        frontend,
+        ClosureSyntax::Worker(frontend),
         outer_checkpoint,
         (now, limit),
         inspect,
@@ -150,7 +153,7 @@ fn with_clock<R>(
 pub(crate) fn with_closure_terminal<P, R>(
     root: &impl ModuleSourceRoot,
     entry: NormalizedSourcePath,
-    frontend: &(impl VerifiedFrontendProviderV5 + ?Sized),
+    frontend: &dyn VerifiedFrontendProviderV5,
     outer: &dyn Fn() -> Result<(), CommandFailure>,
     prepare: impl FnOnce(
         &VerifiedGenericClosure,
@@ -161,7 +164,7 @@ pub(crate) fn with_closure_terminal<P, R>(
     with_clock_terminal(
         root,
         entry,
-        frontend,
+        ClosureSyntax::Worker(frontend),
         outer,
         (Instant::now, MAX_MODULE_DISCOVERY_WALL_TIME),
         prepare,
@@ -172,7 +175,7 @@ pub(crate) fn with_closure_terminal<P, R>(
 fn with_clock_terminal<P, R>(
     root: &impl ModuleSourceRoot,
     entry: NormalizedSourcePath,
-    frontend: &(impl VerifiedFrontendProviderV5 + ?Sized),
+    frontend: ClosureSyntax<'_>,
     outer: &dyn Fn() -> Result<(), CommandFailure>,
     clock: (impl FnMut() -> Instant, Duration),
     prepare: impl FnOnce(

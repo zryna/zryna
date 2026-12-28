@@ -1,0 +1,6 @@
+import { identity as relay } from "./values.zry";
+
+export function score(value: i32): i32 { return relay<i32>(value); }
+export function flag(value: bool): bool { return relay<bool>(value); }
+export function spare(): i32 { return 7; }
+function identity(value: i32): i32 { return value; }
