@@ -4,11 +4,14 @@ import { workspace, impact } from './dev/workspace.mjs';
 import { context, delta, previousPage } from './dev/context.mjs';
 import { check } from './dev/check.mjs';
 import { observe } from './dev/ci.mjs';
+import { semantic } from './dev/semantic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const usage = [
   'node scripts/dev.mjs context <name|path[:line]> [--scope <member|directory>] [--evidence | --around 1..20]',
   '    [--tokens 256..8192] [--offset N --revision HASH] [--delta < previous.json]',
+  'node scripts/dev.mjs semantic ENTRY --binary EXE [--symbol NAME|PATH::NAME] [--tokens 256..8192] [--hints]',
+  '    [--cursor CURSOR | --delta PREVIOUS_DIGEST | --impact PREVIOUS_DIGEST] [--revision HASH]',
   'node scripts/dev.mjs impact [member|path] [--base FULL_SHA]',
   'node scripts/dev.mjs check <member|preflight|m0|all> [--verbose]',
   'node scripts/dev.mjs ci RUN_ID [--sha FULL_SHA] [--attempt N] [--wait SECONDS]',
@@ -41,6 +44,16 @@ async function main(command, args) {
     return observe(root, number(run, 1, Number.MAX_SAFE_INTEGER), {
       sha, attempt: number(attempt, 1, 99999), wait: number(wait, 1, 86400),
     });
+  }
+  if (command === 'semantic') {
+    const [entry, values] = parse(args, ['binary', 'symbol', 'tokens', 'cursor', 'revision', 'delta', 'impact'], ['hints']);
+    let project;
+    try {
+      project = workspace(root);
+    } catch {
+      throw new Error('semantic queries require a complete trusted checkout');
+    }
+    return semantic(project, { ...values, entry, tokens: number(values.tokens, 256, 8192) });
   }
   const project = workspace(root);
   if (command === 'impact') {
