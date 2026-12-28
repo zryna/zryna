@@ -20,10 +20,10 @@ const MATH: &str = concat!(
     "function twice(x: i32): i32 { return x + x; }\n",
 );
 
-struct Workspace(PathBuf);
+pub(super) struct Workspace(PathBuf);
 
 impl Workspace {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
         let dir = std::env::temp_dir().join(format!(
             "zryna-graph-{}-{}",
@@ -37,16 +37,16 @@ impl Workspace {
         workspace
     }
 
-    fn write(&self, file: &str, content: &str) {
+    pub(super) fn write(&self, file: &str, content: &str) {
         fs::write(self.0.join(file), content).expect("write fixture");
     }
 
-    fn bytes(&self, options: &[&str]) -> Result<Vec<u8>, Failure> {
+    pub(super) fn bytes(&self, options: &[&str]) -> Result<Vec<u8>, Failure> {
         let request = args(&[&["main.zry"][..], options].concat())?;
         query(&self.0, &request)
     }
 
-    fn graph(&self, options: &[&str]) -> Value {
+    pub(super) fn graph(&self, options: &[&str]) -> Value {
         serde_json::from_slice(&self.bytes(options).expect("valid query")).expect("one graph")
     }
 }

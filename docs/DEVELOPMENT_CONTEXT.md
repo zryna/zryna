@@ -37,7 +37,7 @@ Work from stable, trusted files and repeat a read if another editor changed the 
 ## Query verified calls
 
 From the selected trusted checkout root, run this read-only Rust example with the pinned
-toolchain. Cargo builds the host example. The query verifies a `control-flow-v1` Zryna
+toolchain. Cargo builds the host example. By default, the query verifies a `control-flow-v1` Zryna
 entrypoint and its imports in memory without building or running a guest program.
 
 ```sh
@@ -72,6 +72,7 @@ On an invalid path, rejected program, missing function, stale revision or oversi
 the example exits with code 2 and writes a JSON error to standard error. It emits no partial
 graph for these failures. Recheck the source after concurrent edits. Use lexical context for
 discovery across a checkout, including incomplete programs and unsupported profiles.
+See [ownership and bounded generics queries](SEMANTIC_PROFILES.md) for the additional profiles.
 See the [proposed development plan](MODEL_ASSISTED_DEVELOPMENT.md) for future work.
 
 ## Bound and reuse the result
