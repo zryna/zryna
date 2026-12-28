@@ -1,11 +1,11 @@
 // Frozen declared-scope snapshot; changing these identities requires review, never a run-derived waiver.
 export const INDEX_PATH = 'tests/stability-contract-coverage-v2.json';
-export const INDEX_SHA256 = '7c21fc3510f203a8030bc602e8a2b113d28a0cd0150fb64003f23e3d6a1735f0';
+export const INDEX_SHA256 = '51ba74d82d2a2f8a97a47f153aca4a1715ecde409f1274e3216a0da68cffd4b9';
 // Informational merged-base references; neither is a candidate/source/host receipt.
 export const MERGED_REVISION = '4a5b9d423051e78766899d1d5f46ef3f4e0f39d6';
 export const MERGED_TREE = 'f4908f76574c405b68be39a65ccb74ca36c3fefa';
 export const PLAN_SHA256 = "c081c8b0338c79b76a601161ae5614bfa5792342ddf29ef2acf21022412337cc";
-export const MATERIAL_SHA256 = 'a8ad0d9e1c94d52ded3278e6f053f1a2d411ac1309c9ec74ebd7bf56bb31dfc8';
+export const MATERIAL_SHA256 = 'bef12b1d718770c51e6a543f91f60c99dfafeead3b12b857b0bf715d4a7f0dbd';
 export const LEGACY_SHA256 = 'f339c9edba6773d63a252908dbfa094875a5ecb7c66843dd8017142f547e787b';
 export const ROWS = Object.freeze([
   Object.freeze(["m1-default-language-cli-manifest", "887fe042e08b58c4a10adf2dc56bf4cd28649090465f5339137fc8d9589bf5f4"]),
@@ -24,7 +24,7 @@ export const ROWS = Object.freeze([
   Object.freeze(["m4-command-checkout", "2dac11d7085dae61fd9a803400ec0e34fed3d3a84827674c206ce6a538c4fee5"]),
   Object.freeze(["m4-command-installed", "1e98ff40331758e3b96e63639185d760a6b5af6ed6c61361a27784e9aa3167c7"]),
   Object.freeze(["m4-server-status", "229f68497ac243e9544a9e2e25f52bb7579c39afe7ccc1df2f0874950a4975e0"]),
-  Object.freeze(["m4-server-clock", "d65adc2f4f82554d48860a5c701ae49c459954bcefaf8e932a48599a29eee15d"]),
+  Object.freeze(["m4-server-clock", "9e99a286932faa2efcbb5a8c0622348273a0947582d183790a015a56d0cb0d6d"]),
   Object.freeze(["static-support-report", "ecaa0d41eb3422c59cd920d2b0aee2260cca71b4df4c7d157a793ed3e822e5df"]),
   Object.freeze(["lsp-diagnostics-definition", "3f93a55be2302c62e6977603d67cc910c893d544749fa56b45d1744bbb81fa8f"]),
   Object.freeze(["formatter-edits", "2dacbfc071b52fd5492663070367da2d92b754605a6e0b0866c24fc28c8bf035"]),
