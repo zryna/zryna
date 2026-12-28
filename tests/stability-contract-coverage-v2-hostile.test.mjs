@@ -1,20 +1,28 @@
 // Coverage-declaration mutation controls, not a receipt verifier or host proof campaign.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pristine, rejects, row } from './stability-contract-coverage-support.mjs';
+import { bytes, pristine, rejects, row } from './stability-contract-coverage-support.mjs';
 import { parseDeclaredCoverage, validateDeclaredCoverage } from '../scripts/stability-gates/contract-coverage.mjs';
 
 test('m4-mode-coverage-is-exact', () => {
   const document = pristine();
-  const ids = document.rows.filter(item => item.id.startsWith('m4-'))
-    .flatMap(item => item.existing_proof_owners[0].row_ids);
-  assert.equal(ids.length, 12); assert.equal(new Set(ids).size, 12);
-  for (const mode of document.rows.filter(item => item.id.startsWith('m4-'))) {
+  const modes = document.rows.filter(item => item.id.startsWith('m4-'));
+  const advertised = modes.flatMap(item => item.advertised_surface);
+  const support = JSON.parse(bytes('apps/zryna/src/m4_support.json'));
+  const expected = support.rows.map(({ id, mode, host, selector }) => ({ id, mode, host, selector }));
+  const byId = (left, right) => left.id.localeCompare(right.id, 'en');
+  assert.equal(advertised.length, 12);
+  assert.deepEqual(advertised.sort(byId), expected.sort(byId));
+  for (const mode of modes) {
+    assert.deepEqual(mode.existing_proof_owners[0].row_ids, mode.advertised_surface.map(item => item.id));
     rejects(doc => { row(doc, mode.id).existing_proof_owners[0].row_ids.pop(); });
     rejects(doc => { row(doc, mode.id).existing_proof_owners[0].case_ids.pop(); });
     rejects(doc => { row(doc, mode.id).existing_proof_owners[0].gate_ids.pop(); });
     rejects(doc => { row(doc, mode.id).evidence_state = 'passed-after-repin'; });
   }
+  const clock = 'm4-server-clock';
+  rejects(doc => { delete row(doc, clock).advertised_surface[0].mode; });
+  rejects(doc => { row(doc, clock).advertised_surface[1].mode = 'checkout-run'; });
 });
 test('conditional-m6-stays-conditional', () => {
   const id = 'reviewed-source-playground';

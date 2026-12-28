@@ -1,13 +1,14 @@
 # Zryna CLI reference
 
-## Bounded generics source-checkout candidate
+## Bounded generics source-checkout profile
 
 Exact `--profile bounded-generics-v1` selects the separate protocol-v5 path for `build`
 and `run`; `--profile=bounded-generics-v1` is equivalent. See the
 [complete programs](M7_GETTING_STARTED.md), [public reference](M7_PUBLIC_PROFILE.md), and
-[candidate host/evidence matrix](M7_SUPPORT.md). This selection preserves the default and
-all older profile/manifest contracts. Hosted Windows qualification is pending; source
-presence and local Linux results do not close #416.
+[host and evidence matrix](M7_SUPPORT.md). This selection preserves the default and
+all older profile and manifest contracts. The [#416 qualification record](https://github.com/zryna/zryna/issues/416#issuecomment-6412967762)
+covers Linux x86-64 and Windows x64 on its reviewed tree. Later candidates require
+their own evidence.
 
 The entrypoint roots authenticated explicit relative `.zry` modules. Generic structs/enums,
 Option/Result and ownership remain internal; public parameters/results are only `bool`/`i32`.
@@ -24,8 +25,8 @@ engine errors, native signals and diagnostic strings never supply a source-trap 
 
 ## Bounded public source-checkout server profiles
 
-This change introduces bounded public Linux x64/Windows x64 source-checkout support when
-integrated after #400 and the required #401 review and exact-revision gates:
+The two bounded source-checkout profiles use the Linux x64 and Windows x64 host contracts
+in the [M4 support matrix](M4_SUPPORT.md).
 
 - `serve ENTRY --profile server-status-v1 --export NAME --server-config PRIVATE --listener-approval PRIVATE --name FRESH` authenticates one no-argument i32 status export, returns status 200–599 with an empty body, and retains empty guest grants.
 - `serve ENTRY --profile server-clock-status-v1 --export NAME --server-config PRIVATE --listener-approval PRIVATE --guest-request PRIVATE --guest-approval PRIVATE --name FRESH` additionally performs one actual monotonic read per admitted request through the generated guest arrangement. Separate private guest request/root approval files are required; the timestamp is discarded and no source-language clock intrinsic is added.
@@ -34,8 +35,10 @@ Both profiles require separate configuration-bound listener approval, literal 12
 finite budgets and serial requests. Create-only manifest v1/status and v2/clock records follow
 actual Store/resource/listener teardown; forced termination proves OS handle release only.
 See the [status contract](WASI_SERVER_STATUS_V1.md), [clock contract](WASI_SERVER_CLOCK_STATUS_V1.md)
-and [denied/granted example](../examples/wasi-server/CLOCK_EXAMPLE.md). Installed server execution,
-production deployment and whole-M4 conformance/publication (#402) remain excluded.
+and [denied/granted example](../examples/wasi-server/CLOCK_EXAMPLE.md). The
+[#402 completion record](https://github.com/zryna/zryna/issues/402#issuecomment-6112068572)
+covers M4 conformance and publication for its reviewed revision. Installed server execution
+and production deployment remain excluded.
 
 ## Bounded WASI command profile
 
@@ -51,8 +54,8 @@ and host approval requirements; the original complete installation retains its v
 Both routes accept no scalar arguments or build-only selection. The [command walkthrough](WASI_COMMAND_GETTING_STARTED.md) covers private
 input creation, the initial grant table, typed WIT results, limits and create-only bundles;
 the [manifest reference](WASI_COMMAND_MANIFEST_V1.md) specifies its distinct execution record.
-This change introduces this bounded route when integrated; the
-[review record](WASI_COMMAND_H1_REVIEW.md) tracks final revision checks and acceptance.
+The [review record](WASI_COMMAND_H1_REVIEW.md) describes the original integration and
+acceptance requirements.
 Supported evidence covers supervised Linux x86-64, hosted Ubuntu 24.04 x86-64 and hosted
 Windows Server 2022 x64. Existing immutable beta archives do not support this route.
 Existing M1–M3 profiles retain their contracts below.
@@ -103,10 +106,13 @@ zryna architecture check [--root <PATH>] [--json]
 zryna doctor             [--root <PATH>] [--json]
 zryna support            [--json]
 zryna package resolve <PACKAGE> --source-root <PATH> --mode <frozen|update> [--git-cache <PATH>] [--json]
-zryna build <ENTRYPOINT> --target <javascript|webassembly|native|component|all> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1|browser-component-v1>] [--root <PATH>] [--name <STEM>] [--json]
-zryna run   <ENTRYPOINT> --target <javascript|webassembly|native|all> --export <NAME> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1>] [--arg=<i32|bool>:<VALUE> ...] [--root <PATH>] [--name <STEM>] [--json]
+zryna new <PATH> [--json]
+zryna build <ENTRYPOINT> --target <javascript|webassembly|native|component|all> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1|browser-component-v1>] [--root <PATH>] [--project-root <PATH>] [--name <STEM>] [--json]
+zryna run   <ENTRYPOINT> --target <javascript|webassembly|native|all> --export <NAME> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1>] [--arg=<i32|bool>:<VALUE> ...] [--root <PATH>] [--project-root <PATH>] [--name <STEM>] [--json]
 zryna run   <ENTRYPOINT> --target wasi-command --profile command-h1-v1 --export main [--grant-file <ABSOLUTE_PATH>] [--root <PATH>] [--name <STEM>] [--json]
 zryna run   <ENTRYPOINT> --target wasi-command --profile command-h1-v1 --export main [--project-root <PATH>] [--grant-file <ABSOLUTE_PATH>] [--name <STEM>] [--json] # newly verified complete installation
+zryna serve <ENTRYPOINT> --profile server-status-v1 --export <NAME> --server-config <ABSOLUTE_PATH> --listener-approval <ABSOLUTE_PATH> --name <STEM> [--provider <native|bootstrap|compare>] [--node <PATH>] [--root <PATH>] [--json]
+zryna serve <ENTRYPOINT> --profile server-clock-status-v1 --export <NAME> --server-config <ABSOLUTE_PATH> --listener-approval <ABSOLUTE_PATH> --guest-request <ABSOLUTE_PATH> --guest-approval <ABSOLUTE_PATH> --name <STEM> [--provider <native|bootstrap|compare>] [--node <PATH>] [--root <PATH>] [--json]
 ```
 
 `architecture check` and `doctor` run the same mandatory fail-closed workspace gate. Every checkout
@@ -121,9 +127,14 @@ shape containing its `diagnostics` array.
 `package resolve` is the source-only package command documented in
 [Package resolution](PACKAGE_RESOLUTION.md). It does not compile source or select a backend.
 
-`ENTRYPOINT` is exactly one workspace-relative `.zry` path. Absolute paths, traversal,
-normalized-away components, backslashes, links or Windows reparse points, and paths outside
-`--root` are rejected. Without `--profile`, only that one file enters the unchanged M1 path.
+`new` creates a [standalone project](STANDALONE_PROJECTS.md) at a fresh path. For a standalone
+build or run from a source checkout, `--root` identifies the compiler checkout and
+`--project-root` identifies the project.
+
+`ENTRYPOINT` is exactly one `.zry` path relative to the selected workspace or project root.
+Absolute paths, traversal, normalized-away components, backslashes, links, Windows reparse
+points, and paths outside that root are rejected. Without `--profile`, only that one file
+enters the unchanged M1 path.
 `--profile control-flow-v1` instead selects the M2 path and makes `ENTRYPOINT` the root of one
 bounded, deterministic graph of explicit relative `.zry` imports. The driver discovers that graph,
 authenticates one final source map, and performs semantic lowering exactly once before target

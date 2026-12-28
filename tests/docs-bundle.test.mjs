@@ -204,7 +204,7 @@ test('preview release policy is exported and keeps release-facing wording and bo
 test('checkout guides distinguish the qualified generic profile from the preview releases', async () => {
   const root = 'https://github.com/zryna/zryna';
   for (const relative of [
-    'README.md', 'docs/GETTING_STARTED.md', 'docs/STATUS.md', 'docs/ROADMAP.md',
+    'README.md', 'docs/CLI.md', 'docs/GETTING_STARTED.md', 'docs/STATUS.md', 'docs/ROADMAP.md',
     'docs/M7_SUPPORT.md', 'docs/M7_GENERIC_CONFORMANCE.md', 'docs/M7_GENERIC_CONTINUATION.md',
   ]) {
     const text = await readFile(path.join(compilerWorkspaceRoot, relative), 'utf8');
@@ -225,6 +225,21 @@ async function temporaryOutput() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'zryna-docs-test-'));
   return { root, output: path.join(root, 'bundle') };
 }
+
+test('CLI reference covers public commands and links to scoped evidence', async () => {
+  const cli = await readFile(path.join(compilerWorkspaceRoot, 'docs/CLI.md'), 'utf8');
+  const synopsis = cli.split('## Commands\n')[1]?.split('```')[1] ?? '';
+  const commands = [...new Set([...synopsis.matchAll(/^zryna ([a-z]+)\b/gm)].map(match => match[1]))];
+  assert.deepEqual(commands.sort(), ['architecture', 'build', 'doctor', 'new', 'package', 'run', 'serve', 'support']);
+  for (const profile of ['server-status-v1', 'server-clock-status-v1']) {
+    assert(synopsis.split('\n').some(line => line.startsWith('zryna serve ') && line.includes(`--profile ${profile}`)));
+  }
+  assert(cli.includes('https://github.com/zryna/zryna/issues/402#issuecomment-6112068572'));
+  for (const guide of ['M7_GETTING_STARTED.md', 'M7_PUBLIC_PROFILE.md', 'M7_SUPPORT.md']) {
+    assert(cli.includes(`](${guide})`), guide);
+    assert((await readFile(path.join(compilerWorkspaceRoot, 'docs', guide))).length > 0, guide);
+  }
+});
 
 async function bundleFiles(root, relative = '', result = new Map()) {
   const entries = await readdir(path.join(root, relative), { withFileTypes: true });
