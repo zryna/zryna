@@ -2,6 +2,8 @@
 
 Use the pinned runtime and a local Git checkout. Run these commands at the repository root.
 They are development scripts. They leave the installed compiler and the public language unchanged.
+Use [scoped semantic queries](SEMANTIC_QUERIES.md) for verified calls, paged results,
+and changed-symbol impact.
 
 ## Find a small starting point
 
