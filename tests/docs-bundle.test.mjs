@@ -234,6 +234,14 @@ test('CLI reference covers public commands and links to scoped evidence', async 
   for (const profile of ['server-status-v1', 'server-clock-status-v1']) {
     assert(synopsis.split('\n').some(line => line.startsWith('zryna serve ') && line.includes(`--profile ${profile}`)));
   }
+  const standalone = synopsis.split('\n').filter(line =>
+    /^zryna (build|run)\s/.test(line) && line.includes(' --project-root <PATH>'));
+  assert.deepEqual(standalone.map(line => line.split(' ')[1]), ['build', 'run']);
+  for (const line of standalone) {
+    assert(line.includes('--target <javascript|webassembly|native|all>'));
+    assert(!line.includes('--profile'));
+  }
+  assert(cli.includes('Standalone checkout commands use the default `i32-v1` profile from the manifest.'));
   assert(cli.includes('https://github.com/zryna/zryna/issues/402#issuecomment-6112068572'));
   for (const guide of ['M7_GETTING_STARTED.md', 'M7_PUBLIC_PROFILE.md', 'M7_SUPPORT.md']) {
     assert(cli.includes(`](${guide})`), guide);

@@ -107,8 +107,10 @@ zryna doctor             [--root <PATH>] [--json]
 zryna support            [--json]
 zryna package resolve <PACKAGE> --source-root <PATH> --mode <frozen|update> [--git-cache <PATH>] [--json]
 zryna new <PATH> [--json]
-zryna build <ENTRYPOINT> --target <javascript|webassembly|native|component|all> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1|browser-component-v1>] [--root <PATH>] [--project-root <PATH>] [--name <STEM>] [--json]
-zryna run   <ENTRYPOINT> --target <javascript|webassembly|native|all> --export <NAME> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1>] [--arg=<i32|bool>:<VALUE> ...] [--root <PATH>] [--project-root <PATH>] [--name <STEM>] [--json]
+zryna build <ENTRYPOINT> --target <javascript|webassembly|native|component|all> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1|browser-component-v1>] [--root <PATH>] [--name <STEM>] [--json]
+zryna run   <ENTRYPOINT> --target <javascript|webassembly|native|all> --export <NAME> [--provider <native|bootstrap|compare>] [--node <PATH>] [--profile <control-flow-v1|data-ownership-v1|bounded-generics-v1>] [--arg=<i32|bool>:<VALUE> ...] [--root <PATH>] [--name <STEM>] [--json]
+zryna build <ENTRYPOINT> --target <javascript|webassembly|native|all> [--provider <native|bootstrap|compare>] [--node <PATH>] [--root <PATH>] --project-root <PATH> [--name <STEM>] [--json]
+zryna run   <ENTRYPOINT> --target <javascript|webassembly|native|all> --export <NAME> [--provider <native|bootstrap|compare>] [--node <PATH>] [--arg=<i32|bool>:<VALUE> ...] [--root <PATH>] --project-root <PATH> [--name <STEM>] [--json]
 zryna run   <ENTRYPOINT> --target wasi-command --profile command-h1-v1 --export main [--grant-file <ABSOLUTE_PATH>] [--root <PATH>] [--name <STEM>] [--json]
 zryna run   <ENTRYPOINT> --target wasi-command --profile command-h1-v1 --export main [--project-root <PATH>] [--grant-file <ABSOLUTE_PATH>] [--name <STEM>] [--json] # newly verified complete installation
 zryna serve <ENTRYPOINT> --profile server-status-v1 --export <NAME> --server-config <ABSOLUTE_PATH> --listener-approval <ABSOLUTE_PATH> --name <STEM> [--provider <native|bootstrap|compare>] [--node <PATH>] [--root <PATH>] [--json]
@@ -130,6 +132,9 @@ shape containing its `diagnostics` array.
 `new` creates a [standalone project](STANDALONE_PROJECTS.md) at a fresh path. For a standalone
 build or run from a source checkout, `--root` identifies the compiler checkout and
 `--project-root` identifies the project.
+Standalone checkout commands use the default `i32-v1` profile from the manifest.
+Omit `--profile` when using `--project-root` in a checkout. Standalone checkout builds
+do not support `--target component`. The installed command forms have separate rules.
 
 `ENTRYPOINT` is exactly one `.zry` path relative to the selected workspace or project root.
 Absolute paths, traversal, normalized-away components, backslashes, links, Windows reparse
