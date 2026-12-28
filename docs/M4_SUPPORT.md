@@ -1,7 +1,7 @@
 # Fixed public M4 support contract
 
 This page and `zryna support --json` project one checked registry. The registry SHA-256 is
-`e46ef8fa5febafea54f0ff5171fd60af492ec2ba64a8cb859d111d5013d03505`. The matrix defines six bounded modes on the two
+`7c970e79f6159560161635397498ac638c4327993aa2543327ed13452862e9cc`. The matrix defines six bounded modes on the two
 exact hosted contracts below. It is a static contract, not authenticated execution or publication.
 Proof mappings and source limits are requirements; their presence does not show that tests ran.
 The complete canonical JSON below is the authority for every row, identity, limit and exclusion.
@@ -74,7 +74,7 @@ zryna.m4.support.v1:begin
 {
   "schema": "zryna.m4.support.v1",
   "authority": "static-contract",
-  "registrySha256": "e46ef8fa5febafea54f0ff5171fd60af492ec2ba64a8cb859d111d5013d03505",
+  "registrySha256": "7c970e79f6159560161635397498ac638c4327993aa2543327ed13452862e9cc",
   "authenticatedEvidence": "not-evaluated",
   "toolchains": {
     "rust": "1.97.1",
@@ -4977,8 +4977,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "scripts/classify-workflow-paths.mjs",
-      "bytes": 8772,
-      "sha256": "467726b64d1566817b90d9c662bd5fd404be422927656a45c798c7b057e2d478"
+      "bytes": 11519,
+      "sha256": "6a5c4fc95d3191a73a94ea8ea87b34d698101a6dfa08abddd0190aa0b4bf5447"
     },
     {
       "path": "scripts/dependency-patches/msal-node-6.0.1-auth-code.patch",
@@ -5922,8 +5922,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "tests/workflow-routing/inventory-contracts.mjs",
-      "bytes": 8213,
-      "sha256": "48ebcbec1a1ed535dd8445e8c595d985d58a7a5ccaaa62c66ff0709657bd39b5"
+      "bytes": 8240,
+      "sha256": "2a6cf0299788e224fbaf8cf7d00fcd4dc6ef11b6a9aba9a2be95702eb123f634"
     },
     {
       "path": "zryna.workspace.json",

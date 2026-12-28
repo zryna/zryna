@@ -1,0 +1,101 @@
+name: Development tooling
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/development-tooling.yml
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
+      - zryna.workspace.json
+      - scripts/classify-workflow-paths.mjs
+      - scripts/dev.mjs
+      - scripts/dev/check.mjs
+      - scripts/dev/ci.mjs
+      - scripts/dev/context.mjs
+      - scripts/dev/semantic-graph.mjs
+      - scripts/dev/semantic-page.mjs
+      - scripts/dev/semantic.mjs
+      - scripts/dev/workspace.mjs
+      - scripts/structure/policy.mjs
+      - scripts/structure/repository.mjs
+      - scripts/stability-gates/release-build-input.mjs
+      - tests/development-checks.test.mjs
+      - tests/development-context.test.mjs
+      - tests/development-semantic.test.mjs
+      - crates/zryna-abi/Cargo.toml
+      - crates/zryna-abi/src/**
+      - crates/zryna-diagnostics/Cargo.toml
+      - crates/zryna-diagnostics/src/**
+      - crates/zryna-driver/Cargo.toml
+      - crates/zryna-driver/examples/semantic_context.rs
+      - crates/zryna-driver/examples/semantic_context/**
+      - crates/zryna-driver/src/generic_closure.rs
+      - crates/zryna-driver/src/generic_closure/**
+      - crates/zryna-driver/src/lib.rs
+      - crates/zryna-driver/src/module_closure.rs
+      - crates/zryna-driver/src/module_closure/**
+      - crates/zryna-driver/src/ownership_closure.rs
+      - crates/zryna-driver/src/ownership_closure/**
+      - crates/zryna-driver/src/source_session.rs
+      - crates/zryna-driver/src/workspace_source.rs
+      - crates/zryna-driver/src/workspace_source/**
+      - crates/zryna-frontend/Cargo.toml
+      - crates/zryna-frontend/src/**
+      - crates/zryna-ir/Cargo.toml
+      - crates/zryna-ir/src/**
+      - crates/zryna-layout/Cargo.toml
+      - crates/zryna-layout/src/**
+      - crates/zryna-semantics/Cargo.toml
+      - crates/zryna-semantics/src/**
+      - crates/zryna-source/Cargo.toml
+      - crates/zryna-source/src/**
+      - crates/zryna-syntax/Cargo.toml
+      - crates/zryna-syntax/src/**
+      - tests/m4-fixtures/scalar-core/**
+      - tests/m4-scalar-core.test.mjs
+      - tests/m2-conformance-v1.json
+      - apps/zryna/tests/m2_conformance.rs
+  workflow_dispatch:
+
+concurrency:
+  group: development-tooling-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  semantic-example:
+    name: development tooling (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_TARGET_DIR: target
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
+        with:
+          toolchain: 1.97.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.22.1
+      - name: Test the semantic example
+        run: cargo test --locked -p zryna-driver --example semantic_context
+      - name: Build the semantic example
+        run: cargo build --locked -p zryna-driver --example semantic_context
+      - name: Verify checkout tooling with the built example
+        shell: pwsh
+        run: |
+          if ($IsLinux) { $env:TMPDIR = '/tmp' }
+          $example = if ($IsWindows) { 'semantic_context.exe' } else { 'semantic_context' }
+          $env:ZRYNA_SEMANTIC_EXAMPLE = (Resolve-Path -LiteralPath (Join-Path $env:CARGO_TARGET_DIR "debug/examples/$example")).Path
+          node --test tests/development-checks.test.mjs tests/development-context.test.mjs tests/development-semantic.test.mjs
