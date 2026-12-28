@@ -17,6 +17,13 @@ Use [the checkout walkthrough](GETTING_STARTED.md) to run current examples. Earl
 checkpoint descriptions below record the scope and evidence available at each step.
 A completed milestone does not expand the supported surface of a published archive.
 
+## Proposed compiler tooling
+
+The [model-assisted development plan](MODEL_ASSISTED_DEVELOPMENT.md) starts with verified
+semantic queries and tracks incremental checks, repair, contracts, applications and
+measurement in [#608](https://github.com/zryna/zryna/issues/608). The existing release
+gates above remain in effect.
+
 ## Delivery workflow
 
 ```text

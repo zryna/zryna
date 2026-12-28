@@ -34,6 +34,46 @@ comments and unrelated definitions. Confirm references and coverage before editi
 The [architecture gate](STRICT_WORKSPACE.md) checks the actual build graph.
 Work from stable, trusted files and repeat a read if another editor changed the checkout.
 
+## Query verified calls
+
+From the selected trusted checkout root, run this read-only Rust example with the pinned
+toolchain. Cargo builds the host example. The query verifies a `control-flow-v1` Zryna
+entrypoint and its imports in memory without building or running a guest program.
+
+```sh
+cargo test --locked -p zryna-driver --example semantic_context
+cargo run --quiet --locked -p zryna-driver --example semantic_context -- tests/m4-fixtures/scalar-core/main.zry --max-bytes 65536
+cargo run --quiet --locked -p zryna-driver --example semantic_context -- tests/m4-fixtures/scalar-core/main.zry --focus tests/m4-fixtures/scalar-core/main.zry::add_i32
+```
+
+The entry function `add_i32` calls `core_add_i32`. Follow its `calls` edge to the
+declaration named `add_i32` in `modules/choose.zry`. On this fixture the full response has nine functions (1,909 bytes) and the focused
+response has two (777 bytes), including the final newline. The importer and the imported
+function have distinct identities. Use the declaration name in `--focus`. Comments, aliases
+and unrelated same-name declarations do not add edges.
+
+- The single JSON record uses `format` = `zryna.semantic-context.v1`. It includes the
+  profile, entry, source revision, optional focus ID, modules and functions. Paths are
+  normalized relative to the working directory. Modules carry source hashes.
+- A function ID is `[module index, declaration index]`. Its span is a half-open pair of
+  UTF-8 byte offsets in that source. `params` and `result` describe the verified scalar
+  signature. `entryExport` marks an export of the entry program.
+- `calls` and `callers` contain unique direct function IDs. A focus retains only edges
+  incident to the selected function and their endpoints. Neighbors can have other edges
+  outside the response. Use the full query for transitive analysis.
+- Pass the returned `revision` as `--revision <64 lowercase hex digits>` on subsequent
+  queries. It identifies the captured source closure, including imports. Requery after
+  edits and discard old IDs. It does not identify a Git commit or compiler build.
+- `--max-bytes` limits the UTF-8 response including the newline. The default is 4096 and
+  the range is 256 through 65536. Focus limits the response size. The verifier still
+  checks the entire closure. Use separate measurements for latency and token usage.
+
+On an invalid path, rejected program, missing function, stale revision or oversized result,
+the example exits with code 2 and writes a JSON error to standard error. It emits no partial
+graph for these failures. Recheck the source after concurrent edits. Use lexical context for
+discovery across a checkout, including incomplete programs and unsupported profiles.
+See the [proposed development plan](MODEL_ASSISTED_DEVELOPMENT.md) for future work.
+
 ## Bound and reuse the result
 
 Standard output is one JSON value. Without `--evidence` or `--around`, results carry only
