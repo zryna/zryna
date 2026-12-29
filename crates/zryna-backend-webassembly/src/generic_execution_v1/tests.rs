@@ -153,7 +153,7 @@ mod push_upgrade_control;
 
 #[path = "../../tests/generic_execution_v1_loans_concat/concat_source.rs"]
 pub(super) mod concat_source;
-#[path = "../../tests/generic_execution_v1_loans_concat/loan_source.rs"]
+#[path = "../../../zryna-backend-javascript/src/generic_execution_v1/loan_tests/source.rs"]
 pub(super) mod loan_source;
 mod loans_concat_control;
 

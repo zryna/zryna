@@ -1,7 +1,9 @@
 //! Genuine provider source to the independently issued NEW whole execution authority.
 #[path = "generic_execution_v1_while_source_seal/negative.rs"]
 mod negative;
-#[path = "generic_execution_v1_while_source_seal/source.rs"]
+const INPUT_IDENTITIES: &str =
+    include_str!("generic_execution_v1_while_source_seal/input-identities.json");
+#[path = "generic_execution_v1_native_while_runtime/source.rs"]
 mod source;
 use zryna_ir::generic_v1::execution_v1::raw;
 fn whole(case: &str, has_loop: bool) {

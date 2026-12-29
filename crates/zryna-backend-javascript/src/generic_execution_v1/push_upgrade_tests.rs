@@ -1,5 +1,7 @@
 //! Original Push/live/expired sources independently issue new seals before JS target admission.
 use std::process::Command;
+const INPUT_IDENTITIES: &str = include_str!("push_upgrade_tests/input-identities.json");
+#[path = "../../../zryna-driver/tests/generic_execution_v1_native_push_upgrade/source.rs"]
 mod source;
 
 #[test]

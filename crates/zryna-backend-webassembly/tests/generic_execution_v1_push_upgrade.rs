@@ -1,7 +1,9 @@
 //! Existing frozen nonloan push/upgrade sources through the actual new whole execution seal.
 #[path = "generic_execution_v1_push_upgrade/runtime.rs"]
 mod runtime;
-#[path = "generic_execution_v1_push_upgrade/source.rs"]
+const INPUT_IDENTITIES: &str =
+    include_str!("generic_execution_v1_push_upgrade/input-identities.json");
+#[path = "../../zryna-driver/tests/generic_execution_v1_native_push_upgrade/source.rs"]
 mod source;
 use zryna_backend_webassembly::generic_execution_v1::{emit, emit_observed, memory};
 

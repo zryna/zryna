@@ -3,7 +3,9 @@ use super::{artifact, code, memory, model};
 use wasm_encoder::{Encode, Instruction as I};
 use wasmparser::{Operator as O, Parser, Payload, Validator, WasmFeatures};
 mod attacks;
-#[path = "../../../tests/generic_execution_v1_push_upgrade/source.rs"]
+const INPUT_IDENTITIES: &str =
+    include_str!("../../../tests/generic_execution_v1_push_upgrade/input-identities.json");
+#[path = "../../../../zryna-driver/tests/generic_execution_v1_native_push_upgrade/source.rs"]
 mod source;
 use attacks::Attack;
 #[test]

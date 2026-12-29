@@ -4,12 +4,14 @@
 mod emit;
 #[path = "generic_execution_v1_native_while_runtime/execute.rs"]
 mod execute;
-#[path = "generic_execution_v1_native_while_runtime/metadata.rs"]
+#[path = "generic_execution_v1_native_accounting_string/metadata.rs"]
 mod metadata;
 #[path = "generic_execution_v1_native_while_runtime/oracle.rs"]
 mod oracle;
 #[path = "generic_struct_v4_nested/process.rs"]
 mod process;
+const INPUT_IDENTITIES: &str =
+    include_str!("generic_execution_v1_native_while_runtime/input-identities.json");
 #[path = "generic_execution_v1_native_while_runtime/source.rs"]
 mod source;
 #[test]

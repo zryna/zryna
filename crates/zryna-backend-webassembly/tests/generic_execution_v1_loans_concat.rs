@@ -5,7 +5,7 @@ mod concat_negatives;
 mod concat_source;
 #[path = "generic_execution_v1_loans_concat/loan_negatives.rs"]
 mod loan_negatives;
-#[path = "generic_execution_v1_loans_concat/loan_source.rs"]
+#[path = "../../zryna-backend-javascript/src/generic_execution_v1/loan_tests/source.rs"]
 mod loan_source;
 #[path = "generic_execution_v1_loans_concat/runtime.rs"]
 mod runtime;

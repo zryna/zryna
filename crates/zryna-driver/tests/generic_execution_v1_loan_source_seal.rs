@@ -1,5 +1,5 @@
 //! Genuine v5 providers, original source, and independently issued NEW whole authority.
-#[path = "generic_execution_v1_loan_source_seal/source.rs"]
+#[path = "../../zryna-backend-javascript/src/generic_execution_v1/loan_tests/source.rs"]
 mod source;
 use zryna_ir::generic_v1::execution_v1::{VerifiedLoanOrigin, raw};
 #[path = "generic_execution_v1_loan_source_seal/negative.rs"]
