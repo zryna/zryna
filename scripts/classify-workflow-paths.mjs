@@ -24,6 +24,30 @@ const ALL_LANES_PATHS = Object.freeze([
   /^toolchains\//,
 ]);
 
+// Only the checkout client and its own tests can use the narrow route. Shared
+// dependencies, compiler examples, fixtures, and new files keep normal routing.
+const CHECKOUT_TOOLING_PATHS = new Set([
+  'scripts/dev.mjs',
+  'scripts/dev/check.mjs',
+  'scripts/dev/ci.mjs',
+  'scripts/dev/context.mjs',
+  'scripts/dev/semantic-graph.mjs',
+  'scripts/dev/semantic-page.mjs',
+  'scripts/dev/semantic.mjs',
+  'scripts/dev/workspace.mjs',
+]);
+const CHECKOUT_TEST_BLOBS = new Map([
+  ['tests/development-checks.test.mjs', 'ac01db17036ef41746cbb4d80600f23e93ac2f82'],
+  ['tests/development-context.test.mjs', '42f4f2a179ea8c6978003391a528e6303dd7feeb'],
+  ['tests/development-semantic.test.mjs', '1dacbe7ab684935d9eea01aeff2aaaffbca088c9'],
+]);
+
+const CHECKOUT_TOOLING_DOCS = new Set([
+  'docs/DEVELOPMENT_CONTEXT.md',
+  'docs/SEMANTIC_PROFILES.md',
+  'docs/SEMANTIC_QUERIES.md',
+]);
+
 const KNOWN_UNRELATED_PATHS = Object.freeze([
   /^(?:apps|crates|docs|editors|examples|runtime)\//,
   /^(?:\.gitattributes|\.gitignore|CODE_OF_CONDUCT\.md|CONTRIBUTING\.md|LICENSE|NOTICE|README\.md|SECURITY\.md)$/,
@@ -128,6 +152,11 @@ function isPortablePath(candidate) {
   return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
+function isCheckoutToolingOnly(paths) {
+  const tooling = (path) => CHECKOUT_TOOLING_PATHS.has(path) || CHECKOUT_TEST_BLOBS.has(path);
+  return paths.some(tooling) && paths.every((path) => tooling(path) || CHECKOUT_TOOLING_DOCS.has(path));
+}
+
 export function classifyWorkflowPaths(paths, { full = false } = {}) {
   if (full) return everyLane(true);
   const result = everyLane(false);
@@ -161,23 +190,53 @@ export function formatWorkflowOutputs(classification) {
 function changedPathsFromBuffer(input) {
   if (input.length === 0) return [];
   if (input.at(-1) !== 0) throw new Error('changed-path input must be NUL terminated');
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(input.subarray(0, -1));
-  return text.length === 0 ? [] : text.split('\0');
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(input.subarray(0, -1));
+  return text.split('\0');
+}
+
+const GIT_OPTIONS = Object.freeze({ encoding: null, maxBuffer: 2 * 1024 * 1024, shell: false, windowsHide: true });
+const NONE_ID = '0'.repeat(40);
+const REGULAR_MODE = /^(100644|100755)$/;
+
+function inspectGitRecords(spawn, args) {
+  const result = spawn('git', args, GIT_OPTIONS);
+  if (result.error || result.status !== 0 || !Buffer.isBuffer(result.stdout)) {
+    throw new Error('Git inspection failed');
+  }
+  return changedPathsFromBuffer(result.stdout);
+}
+
+function matchesRegularChanges(records, paths) {
+  if (records.length !== 2 * paths.length || new Set(paths).size !== paths.length) return false;
+  return paths.every((path, index) => {
+    if (records[2 * index + 1] !== path) return false;
+    const metadata = /^:(\d{6}) (\d{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) ([AM])$/.exec(records[2 * index]);
+    if (!metadata) return false;
+    const [, before, after, oldBlob, newBlob, status] = metadata;
+    return REGULAR_MODE.test(after) && newBlob !== NONE_ID
+      && (status === 'A' ? before === '000000' && oldBlob === NONE_ID
+        : REGULAR_MODE.test(before) && oldBlob !== NONE_ID);
+  });
+}
+
+function reviewedTestBlobs(records) {
+  const expected = new Set([...CHECKOUT_TEST_BLOBS]
+    .map(([path, blob]) => `100644 blob ${blob}\t${path}`));
+  return records.length === expected.size && records.every((record) => expected.delete(record));
 }
 
 export function classifyGitDiff(base, head, spawn = spawnSync) {
   if (![base, head].every((revision) => /^[0-9a-f]{40}$/.test(revision))) return everyLane(true);
-  const result = spawn('git', [
-    'diff', '--name-only', '--no-renames', '-z', base, head,
-  ], {
-    encoding: null,
-    maxBuffer: 2 * 1024 * 1024,
-    shell: false,
-    windowsHide: true,
-  });
-  if (result.error || result.status !== 0 || !Buffer.isBuffer(result.stdout)) return everyLane(true);
   try {
-    return classifyWorkflowPaths(changedPathsFromBuffer(result.stdout));
+    const paths = inspectGitRecords(spawn, ['diff', '--name-only', '--no-renames', '-z', base, head]);
+    if (!isCheckoutToolingOnly(paths)) return classifyWorkflowPaths(paths);
+    if (inspectGitRecords(spawn, ['merge-base', '--is-ancestor', base, head]).length) {
+      return everyLane(true);
+    }
+    const raw = inspectGitRecords(spawn, ['diff', '--raw', '-z', '--no-abbrev', '--no-renames', base, head]);
+    if (!matchesRegularChanges(raw, paths)) return everyLane(true);
+    const tree = inspectGitRecords(spawn, ['ls-tree', '-z', '--full-tree', head, '--', ...CHECKOUT_TEST_BLOBS.keys()]);
+    return everyLane(!reviewedTestBlobs(tree));
   } catch {
     return everyLane(true);
   }

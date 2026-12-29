@@ -126,7 +126,20 @@ non-ignored untracked files. Supply `--base` with the full comparison SHA to inc
 changes. The lane preview uses the existing [path classifier](../scripts/classify-workflow-paths.mjs).
 An entire member conservatively selects all optional lanes. Suggestions cover direct owners.
 Review affected consumers too. Unresolved ownership calls for complete verification.
-Hosted routing still uses the actual pull request diff.
+Hosted routing uses the actual pull request diff. Changes limited to the reviewed
+checkout client, tests and guides can omit unrelated optional contract jobs. The
+event base must be an ancestor of the pull request head. The raw Git diff must show
+only additions or modifications of regular files in that same path inventory.
+The head tree must contain the exact reviewed versions of all three tooling suites.
+Deletions, renames, type changes, changed suites and uncertain ancestry keep the
+optional matrix. A path-only preview is conservative because it cannot inspect
+file status or the head tree.
+
+Main CI's required fast contract check runs the development tooling's Node tests.
+The separate development tooling workflow builds the semantic example and runs the
+checkout tests against it on Linux and Windows for changes to the client, its tests,
+or its compiler and shared tooling inputs. Review both host results for an affected
+pull request. Manual full CI dispatch still runs every main CI lane.
 
 Prepare locked dependencies as in [Contributing](../CONTRIBUTING.md). The package command
 runs locked package tests. `check preflight` and `check m0` run the corresponding repository

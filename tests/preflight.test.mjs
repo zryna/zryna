@@ -28,6 +28,10 @@ import { parseDocument } from 'yaml';
 import './ci-gate-cases.mjs';
 import './npm-timing.test.mjs';
 import './workflow-routing.test.mjs';
+import './workflow-routing/checkout-tooling.test.mjs';
+import './development-checks.test.mjs';
+import './development-context.test.mjs';
+import './development-semantic.test.mjs';
 import './stability-gates-test-selection.test.mjs';
 import './native-recipe-test-selection.test.mjs';
 
