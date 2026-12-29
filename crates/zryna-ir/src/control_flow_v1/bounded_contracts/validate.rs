@@ -42,7 +42,8 @@ impl From<Value> for Type {
     }
 }
 
-pub(super) const MAX_INPUTS: usize = 8;
+/// Maximum number of distinct inputs in a finite plan.
+pub const MAX_INPUTS: usize = 8;
 const MAX_REQUIRES: usize = 4;
 const MAX_NODES: u8 = 64;
 const MAX_DEPTH: u8 = 16;

@@ -14,6 +14,7 @@ use zryna_source::{
 use crate::source_session::{ModuleSourceRoot, ModuleSourceSession};
 use crate::workspace_source::{MAX_DIRECTORY_ENTRIES, StableSource};
 pub(crate) mod entry;
+mod lowering;
 pub(crate) mod native_sources;
 mod provider_budget;
 pub use entry::{discover_module_closure, discover_native_import_only_closure};
@@ -186,41 +187,6 @@ impl VerifiedModuleClosure {
     #[must_use]
     pub const fn graph_sha256(&self) -> &[u8; 32] {
         &self.graph_sha256
-    }
-
-    /// Runs the isolated straight-line M2 semantic boundary over this exact final closure.
-    ///
-    /// This does not enable a public compiler profile or backend. Success returns only mandatory
-    /// `ControlFlowV1` verifier authority; raw semantic IR is never exposed.
-    ///
-    /// # Errors
-    ///
-    /// Returns deterministic semantic or IR diagnostics. A closure/input mismatch is reported as
-    /// a driver invariant failure rather than falling back to a discovery snapshot.
-    pub fn lower_control_flow_v1(
-        &self,
-    ) -> Result<zryna_ir::control_flow_v1::VerifiedProgram, Vec<Diagnostic>> {
-        let Some(entry) = self.sources.file_id(&self.entrypoint) else {
-            return Err(vec![module_diagnostic(
-                "ZRYNA-D3202",
-                Some(&self.entrypoint),
-                "authenticated module closure lost its selected entry authority",
-                "report this compiler invariant failure with the smallest reproducible workspace",
-            )]);
-        };
-        let Some(input) = zryna_semantics::control_flow_v1::SemanticInput::try_new(
-            &self.syntax,
-            &self.sources,
-            entry,
-        ) else {
-            return Err(vec![module_diagnostic(
-                "ZRYNA-D3202",
-                Some(&self.entrypoint),
-                "authenticated module closure cannot enter the exact M2 semantic boundary",
-                "report this compiler invariant failure with the smallest reproducible workspace",
-            )]);
-        };
-        zryna_semantics::control_flow_v1::lower(input)
     }
 }
 

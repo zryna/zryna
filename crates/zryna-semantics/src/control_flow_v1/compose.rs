@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::{
     Errors, SemanticInput, SemanticResult, collect_signatures, function_offsets,
     incremental::{self, Attempt},
-    ir, lower_function, raw, resolve_imports, run_phase, verify_call_graph, verify_entry_exports,
+    ir, lower_function, raw, resolve_imports, verify_call_graph, verify_entry_exports,
     verify_module_graph,
 };
 
@@ -101,4 +101,15 @@ pub(super) fn lower(
         reuse.program_digest = incremental::program_digest(&raw);
     }
     ir::verify(raw, sources, input.entry())
+}
+
+pub(super) fn run_phase<T>(
+    errors: &mut Errors<'_>,
+    phase: impl FnOnce(&mut Errors<'_>) -> T,
+) -> Option<T> {
+    if errors.is_exhausted() {
+        return None;
+    }
+    let result = phase(errors);
+    (!errors.is_exhausted()).then_some(result)
 }

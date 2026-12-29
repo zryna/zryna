@@ -2,5 +2,5 @@
 
 #![forbid(unsafe_code)]
 
-#[path = "../src/bounded_contracts/mod.rs"]
-pub mod bounded_contracts;
+#[path = "../src/bounded_contracts/tests.rs"]
+mod checker_tests;

@@ -1,11 +1,63 @@
 # Bounded arithmetic obligation checker
 
-The [semantic checker](../crates/zryna-semantics/src/bounded_contracts/mod.rs) implements
+The [bounded evaluator](../crates/zryna-ir/src/control_flow_v1/bounded_contracts/mod.rs) implements
 finite-domain evidence for [#617](https://github.com/zryna/zryna/issues/617) using the
 [proposed checked contract model](../spec/language/CHECKED_CONTRACTS_PROPOSAL_V1.md).
-The semantics integration test exercises the checker as an isolated prototype.
-Profile selection, source syntax, diagnostics rendering, IR guard placement and backend
-behavior remain under their existing compiler boundaries.
+An internal, opt-in path now checks one explicit postcondition on a verified M2 return.
+It preserves existing source syntax, profile selection, CLI behavior and runtime guards.
+
+## Check a return before emission
+
+Consider this ordinary source file.
+
+```text
+export function answer(): i32 { return 2 + 2; }
+```
+
+The [driver](../crates/zryna-driver/src/module_closure/lowering.rs) accepts a declaration
+span from the same immutable module closure, an explicit postcondition and work limits.
+For this example, `CheckedI32AddEquals { addend: 2, expected: 6 }` succeeds.
+Changing the expected sum to 5 yields a counterexample. A span taken from an independent
+copy of the same file fails the identity check.
+
+[Semantic analysis](../crates/zryna-semantics/src/control_flow_v1/bounded_contracts.rs)
+lowers the authenticated program and creates the return claim.
+The [IR verifier](../crates/zryna-ir/src/control_flow_v1/bounded_contracts/return_v1.rs)
+reconstructs the result from the actual return instruction and its operands, checks
+the entry file, export, declaration, parameters and checkpoint, accounts for every
+instruction in the block and independently repeats the
+finite analysis. Only a complete match yields a sealed program. The driver can then
+emit JavaScript, core WebAssembly or a Linux x86-64 object from that same program.
+Other functions acquire no proof. Ordinary compilation does not invoke this path.
+
+The declaration can have up to eight Boolean parameters. Every Boolean combination
+must be covered. The return is a scalar literal, an input, or one equality,
+inequality, addition, subtraction or multiplication over such atoms. Predicates
+compare the result with a Boolean or integer constant, optionally adding a checked
+integer constant to an integer result first. Body arithmetic keeps ordinary wrapping
+semantics. Unsupported input types, branches, calls and larger expressions cannot
+use this path.
+
+## Inspect a bounded integer example
+
+The internal semantic function `check_slice` uses the same source and IR checks
+for an explicitly limited domain. It returns counts or a failure. Passing a slice
+to the verifier for a whole-function seal always fails.
+
+For `take(balance: i32, amount: i32)`, select
+`IntegerSlice::Nonnegative { maximum: 10 }`. Of 121 pairs from zero through ten,
+66 satisfy `amount <= balance`. The return `balance - amount` is nonnegative for
+all 66. The reversed expression first fails at `(1, 0)`, returning `-1`.
+This predicate alone cannot establish that every nonnegative answer is correct.
+
+For a single input `i`, select `IntegerSlice::Index { first: -1, last: 1, length: 3 }`.
+The expression `i + 1` yields valid indices 0, 1 and 2. Including input 2 gives a
+counterexample at the exclusive upper bound. The check reads no array and cannot
+remove a bounds check.
+
+Rows and steps apply separately to the source analysis, the independent IR check
+and any witness replay. They share an absolute deadline. Ordinary compilation
+keeps its existing resource limits.
 
 ## Check and replay
 
@@ -42,9 +94,8 @@ index identity, and checkpoint.
 | `Rejected` | The description exceeds structural limits or uses an invalid range, expression, type, unit, or reference. |
 
 Static proof covers the exact stated domain. A runtime guard checks an actual execution state and
-may fail at that checkpoint. An unresolved check supplies neither kind of evidence. Selecting a
-guard and accepting any future handoff to the IR verifier require the proposal's separate
-activation review.
+may fail at that checkpoint. An unresolved check supplies neither kind of evidence. Guard insertion or
+removal and any new language syntax require separate activation review.
 
 ## Limits
 
@@ -69,6 +120,7 @@ short-circuit evaluation, malformed graphs, and exact resource limits.
 
 ```text
 cargo test --locked -p zryna-semantics --test bounded_contracts
+cargo test --locked -p zryna-driver --test bounded_return --test checked_emission
 ```
 
 Run the differential fixtures with the repository-pinned Node and a trusted compiler built from
