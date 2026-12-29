@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { runTrialChild } from '../scripts/performance-proposal/lifecycle.mjs';
 import { budgets, decide, samples } from '../scripts/performance-proposal/model.mjs';
-import fixture from './fixtures/performance-scorer-rss-v1.json' with { type: 'json' };
+import fixture from './performance-proposal-fixtures/performance-scorer-rss-v1.json' with { type: 'json' };
 
-const worker = fileURLToPath(new URL('./fixtures/performance-scorer-rss-v1.mjs', import.meta.url));
+const worker = fileURLToPath(new URL('./performance-proposal-fixtures/performance-scorer-rss-v1.mjs', import.meta.url));
 class Unavailable extends Error {}
 
 function run(variant, workload, deadline) {
