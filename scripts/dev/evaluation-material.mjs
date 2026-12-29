@@ -61,7 +61,7 @@ function expectedFixtures(files) {
   return { expected, bytes };
 }
 
-export function verifyCheckout(root, inventory, files) {
+export async function verifyCheckout(root, inventory, files) {
   const fixtures = expectedFixtures(files);
   const rows = [...inventory.rows];
   for (const [name, content] of fixtures.expected) {
@@ -91,15 +91,16 @@ export function verifyFixtures(root, files) {
   return { files: count, bytes };
 }
 
-export function recordMaterial(records, phase, operation, attempt) {
+export async function recordMaterial(records, phase, operation, attempt) {
   const start = performance.now();
   const identity = attempt === undefined ? { phase } : { phase, attempt };
   try {
-    const observation = operation();
+    const observation = await operation();
     records.push({ ...identity, status: 'verified', elapsedMs: performance.now() - start, ...observation });
     return true;
   } catch (error) {
     records.push({ ...identity, status: 'unavailable', elapsedMs: performance.now() - start,
+      ...(error?.cleanupUnconfirmed && { scratchRetained: true }),
       reason: error?.code === 'ETIMEDOUT' ? 'timeout' : 'unverified-material' });
     return false;
   }

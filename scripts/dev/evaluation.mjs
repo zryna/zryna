@@ -29,7 +29,7 @@ async function attemptEdit(options, task, root, mode, attempt, rejected) {
   const unavailable = measurement => ({
     ...measurement, outcome: 'material-unavailable', elapsedMs: performance.now() - start,
   });
-  if (!checkFiles('before-context', material?.files)) {
+  if (!await checkFiles('before-context', material?.files)) {
     return unavailable({ number: attempt, context: null, candidate: null });
   }
   const before = snapshot(root, taskInput.files);
@@ -49,7 +49,7 @@ async function attemptEdit(options, task, root, mode, attempt, rejected) {
     if (material) material.files = { ...material.files,
       [task.concurrentFirst]: material.files[task.concurrentFirst] + suffix };
   }
-  if (!checkFiles('before-proposal', material?.files)) return unavailable(measurement);
+  if (!await checkFiles('before-proposal', material?.files)) return unavailable(measurement);
   const beforeApply = snapshot(root, taskInput.files);
   let approved;
   const applied = applyProposal(root, taskInput, gathered.proposal, material && (files => { approved = files; }));
@@ -58,7 +58,7 @@ async function attemptEdit(options, task, root, mode, attempt, rejected) {
     return { ...measurement, outcome: applied, elapsedMs: performance.now() - start };
   }
 
-  if (!checkFiles('before-score', approved)) return unavailable(measurement);
+  if (!await checkFiles('before-score', approved)) return unavailable(measurement);
   const result = score(compiler, root, task, attempt);
   const outcome = result.failure ?? (diagnosis?.correct === false ? 'diagnosis-mismatch' : 'correct');
   if (outcome !== 'correct') {
@@ -81,21 +81,21 @@ async function trial(options, task, mode) {
   const rejected = [];
   const trialResult = { task: task.id, kind: task.kind, group: task.group, mode, diagnosis: null, attempts,
     ...(material && { material: material.checks }) };
-  function prepare(project, files, phase) {
+  async function prepare(project, files, phase) {
     if (!material) {
       freshProject(repository, revision, project, files);
       return true;
     }
-    return recordMaterial(material.checks, phase, () => {
+    return recordMaterial(material.checks, phase, async () => {
       const start = performance.now();
       freshProject(repository, revision, project, files);
       const cloned = performance.now();
-      const verified = verifyCheckout(project, inventory, files);
+      const verified = await verifyCheckout(project, inventory, files);
       return { ...verified, checkoutMs: cloned - start, verificationMs: performance.now() - cloned };
     });
   }
   try {
-    if (!prepare(root, task.sources, 'candidate-checkout')) return trialResult;
+    if (!await prepare(root, task.sources, 'candidate-checkout')) return trialResult;
     const diagnosis = checkDiagnosis(compiler, root, task);
     trialResult.diagnosis = diagnosis;
     for (let attempt = 1; attempt <= suite.attemptsPerArm && !signal.aborted; attempt++) {
@@ -108,8 +108,8 @@ async function trial(options, task, mode) {
     }
     if (attempts.at(-1)?.outcome === 'correct' && !signal.aborted) {
       const files = material?.files ?? snapshot(root, proposalInput(task).files);
-      if (!prepare(cleanRoot, files, 'clean-checkout')) return trialResult;
-      if (material && !recordMaterial(material.checks, 'candidate-before-build', () => verifyFixtures(root, files))) {
+      if (!await prepare(cleanRoot, files, 'clean-checkout')) return trialResult;
+      if (material && !await recordMaterial(material.checks, 'candidate-before-build', () => verifyFixtures(root, files))) {
         return trialResult;
       }
       const candidate = build(compiler, root, task);
@@ -118,7 +118,7 @@ async function trial(options, task, mode) {
     }
     return trialResult;
   } finally {
-    await scratch.cleanup();
+    if (!material?.checks.some(check => check.scratchRetained)) await scratch.cleanup();
   }
 }
 

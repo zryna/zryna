@@ -56,6 +56,9 @@ recorded. Checks performed during an attempt count toward its elapsed time. Unve
 keeps its arm or attempt record and supplies no eligible result from those inputs.
 
 Use `cohort` to keep new `material-verified` reports separate from the default `cold` reports.
+The collector waits for both the candidate and clean checkout readers before reporting their
+byte counts. If reader shutdown is unconfirmed, the check records `scratchRetained: true` and
+preserves that private directory until its processes can be verified as stopped.
 The material reader can warm filesystem caches. The default leaves out this readback and does
 not control operating-system cache state. Keep prior observations, including timed-out commands,
 with their original reports. Both cohorts use the same two attempts, 1,024-token context budget,
