@@ -4,7 +4,7 @@ use wasmparser::{Operator, Parser, Payload};
 use zryna_abi::{Invocation, ScalarType, ScalarValue};
 use zryna_ir::generic_v1::execution_v1::invocation::{Outcome, decode_packed};
 mod hostile;
-#[path = "tests/source.rs"]
+#[path = "../../../../zryna-backend-javascript/src/generic_execution_v1/invocation/tests/source.rs"]
 mod indexed;
 fn request() -> Invocation {
     Invocation::new("entry".into(), vec![])

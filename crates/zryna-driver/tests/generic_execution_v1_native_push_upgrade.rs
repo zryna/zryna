@@ -10,6 +10,8 @@ mod metadata;
 mod oracle;
 #[path = "generic_struct_v4_nested/process.rs"]
 mod process;
+const INPUT_IDENTITIES: &str =
+    include_str!("generic_execution_v1_native_push_upgrade/input-identities.json");
 #[path = "generic_execution_v1_native_push_upgrade/source.rs"]
 mod source;
 #[test]

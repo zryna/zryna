@@ -2,7 +2,7 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[path = "generic_execution_v1_partial_static_targets/emit.rs"]
 mod emit;
-#[path = "generic_execution_v1_native_while_runtime/metadata.rs"]
+#[path = "generic_execution_v1_native_accounting_string/metadata.rs"]
 mod metadata;
 #[path = "generic_execution_v1_partial_static_targets/native.rs"]
 mod native;

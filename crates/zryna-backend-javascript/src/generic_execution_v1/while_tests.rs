@@ -2,6 +2,8 @@
 mod negative;
 mod run;
 mod runtime_cases;
+const INPUT_IDENTITIES: &str = include_str!("while_tests/input-identities.json");
+#[path = "../../../zryna-driver/tests/generic_execution_v1_native_while_runtime/source.rs"]
 mod source;
 use zryna_ir::generic_v1::execution_v1::{VerifiedExecution, raw};
 pub(super) const PROVIDERS: [&str; 2] = source::PROVIDERS;

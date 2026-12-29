@@ -21,6 +21,8 @@ use zryna_syntax::v3::{
     StatementKind, TypeSyntax, TypeSyntaxKind,
 };
 
+/// Explicit internal finite-domain contract obligations.
+pub mod bounded_contracts;
 mod compose;
 mod incremental;
 pub use incremental::{
@@ -173,14 +175,6 @@ struct CallEdge {
 /// Returns deterministic bounded M2 semantic diagnostics or mandatory IR verifier diagnostics.
 pub fn lower(input: SemanticInput<'_>) -> SemanticResult {
     compose::lower(input, None)
-}
-
-fn run_phase<T>(errors: &mut Errors<'_>, phase: impl FnOnce(&mut Errors<'_>) -> T) -> Option<T> {
-    if errors.is_exhausted() {
-        return None;
-    }
-    let result = phase(errors);
-    (!errors.is_exhausted()).then_some(result)
 }
 
 fn collect_signatures(
@@ -1891,8 +1885,9 @@ mod tests {
     use super::{
         CallEdge, Errors, FunctionLowerer, FunctionSymbol, MAX_CALL_EDGES,
         MAX_SEMANTIC_DIAGNOSTICS, MAX_STATIC_CALL_DEPTH, ModuleSymbols, SemanticInput, Signature,
-        TypedValue, draft_merge_within_limit, draft_value_within_limit, empty_block, lower,
-        lower_function, record_call_edge, run_phase, store_expression_result, verify_call_graph,
+        TypedValue, compose::run_phase, draft_merge_within_limit, draft_value_within_limit,
+        empty_block, lower, lower_function, record_call_edge, store_expression_result,
+        verify_call_graph,
     };
     use serde_json::Value;
     use zryna_diagnostics::Diagnostic;

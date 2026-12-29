@@ -1,5 +1,7 @@
-use super::*;
+use std::time::Instant;
+use zryna_ir::control_flow_v1::bounded_contracts::*;
 
+#[path = "tests/limits.rs"]
 mod limits;
 
 const MONEY: Unit = Unit(1);
@@ -7,6 +9,10 @@ const SECONDS: Unit = Unit(2);
 const INPUT0: Expr<'static> = Expr::Input(0);
 const INPUT1: Expr<'static> = Expr::Input(1);
 const TRUE: Expr<'static> = Expr::Literal(Value::Bool(true));
+
+const fn predicate_site(depth: u8, path: u16) -> Site {
+    Site { root: Root::Predicate, depth, path }
+}
 
 const fn scalar(value: i32) -> Value {
     Value::I32(value, Unit::ONE)
@@ -71,10 +77,7 @@ fn withdrawal_is_proven_or_replayed_against_an_independent_finite_domain() {
     };
     let actual = witness(&plan);
     assert_eq!(actual.arguments(), &[Value::I32(balance, MONEY), Value::I32(amount, MONEY)]);
-    assert_eq!(
-        actual.failure,
-        Failure { kind: FailureKind::False, site: Site::root(Root::Predicate) }
-    );
+    assert_eq!(actual.failure, Failure { kind: FailureKind::False, site: predicate_site(0, 0) });
     assert_eq!(
         replay(
             &plan,
@@ -132,10 +135,10 @@ fn checked_math_matches_a_widened_oracle_for_signed_boundary_pairs() {
                     assert_eq!(proof_counts(&plan, Limits::default()).admitted, 1);
                 } else {
                     let failure = witness(&plan).failure;
-                    let operation = Site::root(Root::Predicate).child(false);
+                    let operation = predicate_site(1, 0);
                     let (kind, site) =
                         if b == 0 && matches!(calculation, Expr::Binary(Binary::Div, ..)) {
-                            (FailureKind::DivideByZero, operation.child(true))
+                            (FailureKind::DivideByZero, predicate_site(2, 1))
                         } else {
                             (FailureKind::Overflow, operation)
                         };
@@ -144,7 +147,7 @@ fn checked_math_matches_a_widened_oracle_for_signed_boundary_pairs() {
                         replay(
                             &plan,
                             &[scalar(a), scalar(b)],
-                            Failure { kind, site: Site::root(Root::Predicate) },
+                            Failure { kind, site: predicate_site(0, 0) },
                             Limits::default()
                         ),
                         Replay::Mismatch
@@ -198,10 +201,7 @@ fn guard_order_short_circuits_values_but_never_validation() {
     let test = Expr::Binary(Binary::Le, &add, &div);
     let ranges = [range(i32::MAX, i32::MAX)];
     let first = witness(&checked(&ranges, &test)).failure;
-    assert_eq!(
-        first,
-        Failure { kind: FailureKind::Overflow, site: Site::root(Root::Predicate).child(false) }
-    );
+    assert_eq!(first, Failure { kind: FailureKind::Overflow, site: predicate_site(1, 0) });
     let short_circuit = Expr::Binary(Binary::Or, &TRUE, &test);
     assert_eq!(proof_counts(&checked(&ranges, &short_circuit), Limits::default()).steps, 3);
 
@@ -211,7 +211,7 @@ fn guard_order_short_circuits_values_but_never_validation() {
         &Expr::Literal(Value::I32(0, SECONDS)),
     );
     let invalid = Expr::Binary(Binary::Or, &TRUE, &illegal_unit);
-    let expected = Site::root(Root::Predicate).child(true).child(true);
+    let expected = predicate_site(2, 3);
     assert!(matches!(check(&checked(&[], &invalid), Limits::default()),
         Outcome::Rejected(InvalidPlan::Unit(site)) if site == expected));
     let plan = Plan { ranges: &ranges, requires: &[&test], result: None, predicate: &TRUE };
@@ -251,12 +251,12 @@ fn relational_claims_and_exact_units_are_validated_before_evaluation() {
     let invalid = Expr::Binary(Binary::Eq, &bad_divisor, &wanted);
     assert!(matches!(check(&checked(&[], &invalid), Limits::default()),
         Outcome::Rejected(InvalidPlan::Unit(site))
-            if site == Site::root(Root::Predicate).child(false).child(true)));
+            if site == predicate_site(2, 1)));
 
     let bounds = Expr::InBounds(&low, -1);
     assert!(matches!(check(&checked(&[], &bounds), Limits::default()),
         Outcome::Rejected(InvalidPlan::InvalidLength(site))
-            if site == Site::root(Root::Predicate).child(true)));
+            if site == predicate_site(1, 1)));
     let unsupported_projection = Expr::Binary(Binary::Div, &low, &high);
     let projection = Plan {
         ranges: &[],

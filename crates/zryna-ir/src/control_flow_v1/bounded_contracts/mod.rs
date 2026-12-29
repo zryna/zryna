@@ -1,7 +1,7 @@
 //! Finite arithmetic evidence for the proposed checked contract vocabulary.
 //!
-//! This isolated semantic checker has no connection to profile selection or backend admission.
-//! It interprets typed expressions only, with a fixed evaluation stack and no guest calls.
+//! The finite evaluator interprets typed expressions with a fixed stack and no guest calls.
+//! Only the separate return verifier can produce backend-consumable evidence.
 
 use std::time::Instant;
 
@@ -9,14 +9,13 @@ mod evaluate;
 mod expression;
 mod validate;
 
-#[cfg(test)]
-mod tests;
+pub mod return_v1;
 
 use evaluate::{Row, evaluate_row};
-use validate::{MAX_INPUTS, validate};
+use validate::validate;
 
 pub use expression::{Binary, Expr, Plan, Range, Root, Site, Unary, Unit, Value};
-pub use validate::InvalidPlan;
+pub use validate::{InvalidPlan, MAX_INPUTS};
 
 /// Upper bounds apply even if a caller requests more.
 pub const MAX_ROWS: u32 = 4_096;
