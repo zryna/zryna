@@ -89,3 +89,26 @@ If a problem needs a reproducer, make the smallest synthetic project that shows 
 Request consent before collecting any participant source. Sanitize commands, paths
 and logs before filing a public issue. Report suspected vulnerabilities through
 the repository's private security channel, not a public issue.
+
+## Local intake
+
+Run `node scripts/portable-setup/pilot-intake.mjs review.json report1.json report2.json`
+with private files serialized as `JSON.stringify(value, null, 2) + "\n"`.
+
+- Review format `zryna.beta-pilot-review.v1` selects `source: [commit, tree]`,
+  `targets: {target: [archive SHA-256, setup SHA-256]}` for both setup targets,
+  a `reviewer` ID, and `hosts: [{id, participant, target, clean}]`. Use distinct
+  private 32-digit lowercase hex IDs and set `clean` from reviewed host evidence.
+- Report format `zryna.beta-pilot-report.v1` carries `host`, `participant`,
+  `target`, observed `source: [commit, tree]`, digest pairs `archive` and `setup`
+  in expected/observed order, and `rows`. Use null for unavailable observed values.
+- Row keys in table order are `install`, `cliJs`, `cliWasm`, `scalarJs`,
+  `scalarWasm`, `m2Js`, `m2Wasm`, and `editorChecks`. Use `status` and `value`
+  for a pass. Pass values are the compiler version string, the expected scalar,
+  or true after the combined editor checks. For `fail` and `blocked`, provide
+  `code`, `exit`, and repository issue number as `issue`. Unavailable fields are
+  null. A `not run` row has only `status`.
+
+Keep checkout, M3 and recovery observations in the original report. Intake
+checks submitted metadata and reports missing clean-host rows. Review participant
+provenance, artifacts, findings and publication through their existing gates.
