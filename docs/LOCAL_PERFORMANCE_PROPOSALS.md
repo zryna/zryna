@@ -93,6 +93,23 @@ The controls exercise correct, deceptive, noisy, memory-regressing, incomplete a
 disagreeing evidence. Synthetic resource controls verify decision logic. The two explicit trial
 commands above measure actual compiler-generated artifacts and replay the real incorrect control.
 
+### Optional measured scorer control
+
+On x64 Linux or Windows, set the environment variable `ZRYNA_TEST_PROPOSAL_RSS` to `1` and run
+`node --test tests/local-performance-proposal-rss.test.mjs` with the pinned Node. The versioned
+fixture pairs fresh workers on independent arithmetic inputs. The candidate worker
+writes to a fixed 24 MiB buffer and retains it during its batch, with a 32 MiB managed
+heap limit per worker. The test checks the exact answers and batch checksum, forwards
+observed peak RSS and elapsed time to the existing JavaScript decision cell, and also
+exercises a declared synthetic child exit that reports no candidate half. The other
+target supplies no observations.
+
+A measured result requires both workloads to report `memory-regression` and the declared
+missing half to report `insufficient-pairs`. If the probe, memory ceiling, or observed
+ratios cannot establish the result, the test is marked inconclusive. This is a test
+of the scorer with a bounded memory-consuming workload. It supplies no
+compiler-generated, WebAssembly, or candidate approval evidence.
+
 ## Measured local example
 
 One local x64 run with Node.js 22.22.1 on each host checked 6,538 checkout
