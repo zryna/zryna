@@ -72,6 +72,15 @@ Each row links an implementation, nearby evidence and a guide.
 | #621–622 evaluation and proposals | [evaluation](../scripts/dev/evaluation.mjs), [proposals](../scripts/local-performance-proposal.mjs) | [evaluation](../tests/development-evaluation.test.mjs), [proposals](../tests/local-performance-proposal.test.mjs) | [evaluation](DEVELOPMENT_EVALUATION.md), [proposals](LOCAL_PERFORMANCE_PROPOSALS.md) |
 | #418 stability evidence | [registry reader](../scripts/stability-gates/registry.mjs) | [coverage](../tests/stability-contract-coverage-v2.test.mjs) | [evidence](STABILITY_EVIDENCE_PREPARATION.md) |
 
+### Find a proposed migration rule
+
+Run `node scripts/dev.mjs contract` for the reviewed contract IDs. Supply an exact authority,
+fixture or owner path such as `docs/CLI.md` to narrow the list. Use
+`node scripts/dev.mjs contract m2-control-flow-modules` for the proposed rule, references
+and proof owners. Each reply stays within 256 estimated tokens. This reads the pinned
+[planning index](../tests/stability-contract-coverage-v2.json). It does not inspect live
+materials, run tests or qualify a release. Owner labels can be descriptions.
+
 ## Query verified calls
 
 From the selected trusted checkout root, run this read-only Rust example with the pinned

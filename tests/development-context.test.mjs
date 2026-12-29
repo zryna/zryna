@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { affected, graph, impact, workspace } from '../scripts/dev/workspace.mjs';
+import { contract } from '../scripts/dev/contract.mjs';
 import { context, delta } from '../scripts/dev/context.mjs';
 
 const member = (id, ...dependencies) => ({ id, root: 'crates/' + id, dependencies });
@@ -210,4 +211,25 @@ test('large Rust tests fit per-file bounds, oversized input and links reject', t
     symlinkSync('../src/private.rs', path);
     assert.throws(() => context(project, 'test'), /symlink/);
   }
+});
+
+test('contract navigation is bounded and cannot qualify declared coverage', () => {
+  const page = key => {
+    const result = contract(join(import.meta.dirname, '..'), key);
+    assert.equal(result.closureStatus, 'blocked');
+    assert.equal(result.proofQualified, false);
+    assert(measure(result) <= 256);
+    return result;
+  };
+  const { ids } = page();
+  assert.equal(ids.length, 25);
+  for (const id of ids) {
+    const row = page(id);
+    assert(row.proposedRule && row.docs.length && row.owners.length);
+  }
+  const id = 'm2-control-flow-modules';
+  assert(page('scripts/run-m2-conformance.mjs').ids.includes(id));
+  assert(page('tests/m2-conformance-v1.json').ids.includes(id));
+  assert(page('docs/CLI.md').ids.length > 1);
+  assert.throws(() => page('../docs/CLI.md'), /unknown contract/);
 });
