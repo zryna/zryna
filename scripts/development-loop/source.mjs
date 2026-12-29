@@ -153,6 +153,7 @@ export function privateCheckout(root, scope) {
       throw new Error('checkout inventory limit or unresolved merge');
     }
     let size = 0;
+    const createdDirectories = new Set([path]);
     for (const file of tracked) {
       if (!portable(file)) throw new Error('checkout contains an unsupported path');
       if (file.startsWith(scope + '/') && file.endsWith('.zry')) continue;
@@ -162,7 +163,11 @@ export function privateCheckout(root, scope) {
         throw new Error('checkout copy limit');
       }
       const to = join(path, file);
-      mkdirSync(dirname(to), { recursive: true });
+      const directory = dirname(to);
+      if (!createdDirectories.has(directory)) {
+        mkdirSync(directory, { recursive: true });
+        createdDirectories.add(directory);
+      }
       copyFileSync(from, to);
     }
   } catch (error) {

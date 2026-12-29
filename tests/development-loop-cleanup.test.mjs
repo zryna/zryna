@@ -4,9 +4,9 @@ import {
   appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { checkedPath, removeOwned } from '../scripts/development-loop/source.mjs';
+import { checkedPath, privateCheckout, removeOwned } from '../scripts/development-loop/source.mjs';
 import { watch } from '../scripts/development-loop/workflow.mjs';
 
 function compilerFixture(mode, trace, ready) {
@@ -110,4 +110,18 @@ test('confirmed compiler failure permits a later restart and normal cleanup', { 
   assert.equal(started.length, 2);
   assert.equal(started[0].root, started[1].root);
   assert.equal(existsSync(started[0].root), false);
+});
+
+test('private checkout copies tracked files with shared and nested parent directories', t => {
+  const { root, options } = fixture(t, 'confirmed');
+  const files = ['assets/a.txt', 'assets/b.txt', 'assets/nested/a.txt', 'assets/nested/b.txt'];
+  for (const relative of files) {
+    const location = join(root, relative);
+    mkdirSync(dirname(location), { recursive: true });
+    writeFileSync(location, relative);
+  }
+  execFileSync('git', ['add', '--', 'assets'], { cwd: root, stdio: 'ignore', windowsHide: true });
+  const stage = privateCheckout(root, options.scope);
+  t.after(() => stage.close());
+  assert.deepEqual(files.map(relative => readFileSync(join(stage.root, relative), 'utf8')), files);
 });
