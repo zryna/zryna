@@ -176,6 +176,18 @@ test('worker replies observed at their deadline close startup and running kernel
   second.deliver(second.requests.at(-1).id, { ok: true, value: 42, computeMs: 0 });
   assert.deepEqual(await call, { ok: false, code: 'deadline' });
   assert.equal(second.terminations, 1);
+
+  for (const event of ['error', 'messageerror']) {
+    for (const elapsed of [deadlineMs - 1, deadlineMs, deadlineMs + 1]) {
+      const kernel = openKernel('javascript');
+      const current = workers.at(-1);
+      now += elapsed;
+      current.dispatchEvent(new Event(event));
+      const code = elapsed < deadlineMs ? 'backend-failed' : 'deadline';
+      assert.deepEqual(await kernel.ready, { ok: false, code });
+      assert.equal(current.terminations, 1);
+    }
+  }
 });
 
 test('late Wasm downloads cannot launch a worker or fall back', async t => {

@@ -18,6 +18,9 @@ export function openKernel(preferred) {
 
   function stop(reason) {
     if (closed) return;
+    if (reason === 'backend-failed' && pending && performance.now() >= pending.expiresAt) {
+      reason = 'deadline';
+    }
     closed = true;
     closeReason = reason;
     controller.abort();
