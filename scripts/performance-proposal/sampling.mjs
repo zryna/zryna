@@ -36,13 +36,16 @@ export async function measure(root, artifact, workload, plan, remaining, candida
   const cached = candidate && plan.variant === 'cached';
   const interrupted = candidate && plan.variant === 'interrupted' && pair === controls.interrupted.pair;
   const mode = cached ? 'cached' : interrupted ? 'interrupted' : 'direct';
+  const expected = corpus[workload].map(args => exactResult(...args));
+  const checksum = (expected.reduce((sum, value) => (sum + value) | 0, 0) * plan.repeats) | 0;
+  const receipt = JSON.stringify({ workload, digest: artifact.sha256, actual: expected, checksum }) + '\n';
   let stdout;
   try {
     stdout = await runTrialChild(process.execPath, [
       '--max-old-space-size=64', worker, artifact.file, artifact.target, workload, artifact.sha256, mode,
     ], { cwd: root, timeout: remaining(10_000), env });
   } catch (error) {
-    if (interrupted && error.code === controls.interrupted.exitCode && error.stdout === ''
+    if (interrupted && error.code === controls.interrupted.exitCode && error.stdout === receipt
       && error.stderrBytes === 0 && error.cleanupUnconfirmed === false) return undefined;
     throw error;
   }
@@ -51,8 +54,6 @@ export async function measure(root, artifact, workload, plan, remaining, candida
   if (cached && (result.cache?.bytes !== controls.cached.bytes || !result.cache.hits || !result.cache.misses)) {
     throw new Error('missing candidate cache observations');
   }
-  const expected = corpus[workload].map(args => exactResult(...args));
-  const checksum = (expected.reduce((sum, value) => (sum + value) | 0, 0) * plan.repeats) | 0;
   const correct = Array.isArray(result.actual) && result.actual.length === expected.length
     && result.actual.every((value, index) => value === expected[index]) && result.checksum === checksum;
   return { ...result, correct };

@@ -113,7 +113,10 @@ specific results below, a successful checkout, no trial error and confirmed remo
   each target. This measures the cost of host memoization, including its resident
   table. The WebAssembly artifact still has no imported memory.
 - `interrupted` runs the full validation, then the fifth candidate in each
-  workload executes its batch and exits with code 86 before reporting.
+  workload executes its batch. It returns a completion receipt containing the
+  workload, artifact digest, answers and checksum, then exits with code 86
+  without a timing or RSS sample. The observer checks the exact receipt against
+  the independent oracle. An early exit with the same code is an error.
   The observer retains the first four pairs, final baseline and interruption.
   The fifth candidate has no observation. Require `insufficient-pairs` for both
   workloads and targets. Other exits, unexpected output or unconfirmed cleanup

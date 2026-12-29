@@ -49,6 +49,7 @@ const start = process.hrtime.bigint();
 const checksum = workloadSum(repeats);
 const ns = Number(process.hrtime.bigint() - start);
 if (mode === 'interrupted') {
+  process.stdout.write(JSON.stringify({ workload, digest, actual, checksum }) + '\n');
   process.exitCode = controls.interrupted.exitCode;
 } else {
   const observation = { ns, rssKiB: process.resourceUsage().maxRSS, actual, checksum, cache: cache?.stats };

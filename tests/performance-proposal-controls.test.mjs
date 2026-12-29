@@ -104,3 +104,16 @@ test('worker output cannot be hidden behind an expected interruption code', asyn
       error => error.code === 86 && error.cleanupUnconfirmed === false);
   }
 });
+
+test('an early exit or wrong batch cannot masquerade as the final interruption', async t => {
+  for (const source of [
+    'process.exit(86); export function scale() {}',
+    'export function scale() { return 99; }',
+  ]) {
+    const { root, artifact } = fixture(t);
+    writeFileSync(artifact.file, source);
+    artifact.sha256 = createHash('sha256').update(source).digest('hex');
+    await assert.rejects(measure(root, artifact, 'fresh', plan('interrupted'), ms => ms, true, 5),
+      error => error.code === 86 && error.cleanupUnconfirmed === false);
+  }
+});
