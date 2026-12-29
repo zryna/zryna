@@ -6,11 +6,11 @@ try {
     || command === 'plan' && approval !== undefined || command === 'trial' && !approval) {
     throw new Error('usage: local-performance-proposal.mjs plan|trial ABS_COMPILER correct|wrong [APPROVAL]');
   }
-  const configuration = inspect(compiler, variant);
+  const configuration = await inspect(compiler, variant);
   if (command === 'plan') {
     process.stdout.write(JSON.stringify(configuration.plan, null, 2) + '\n');
   } else {
-    const report = trial(configuration, approval);
+    const report = await trial(configuration, approval);
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
     process.exitCode = report.decision.status === 'recommend-review' ? 0 : 1;
   }

@@ -1,20 +1,21 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   closeSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync,
-  realpathSync, rmSync, writeFileSync,
+  realpathSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { admitPatch, baseline, bottleneck, corpus, decide, entry, exactResult, makePlan, proposal, targets } from './model.mjs';
+import { retireTrial, runTrialChild } from './lifecycle.mjs';
 
 const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
 const workspace = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
 const material = fileURLToPath(new URL('./material.mjs', import.meta.url));
 const clientFiles = [worker, material, fileURLToPath(import.meta.url),
   fileURLToPath(new URL('./model.mjs', import.meta.url)),
+  fileURLToPath(new URL('./lifecycle.mjs', import.meta.url)),
   fileURLToPath(new URL('../local-performance-proposal.mjs', import.meta.url))];
 const environments = (() => {
   const { PATH, HOME, SystemRoot, WINDIR, USERPROFILE, TEMPDIR, TEMP, TMP, TMPDIR, RUSTUP_HOME,
@@ -26,13 +27,10 @@ const environments = (() => {
   };
 })();
 
-function processOutput(command, args, cwd, timeout, env) {
-  return execFileSync(command, args, { cwd, env, timeout, encoding: 'utf8',
-    maxBuffer: 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-}
-
-function git(root, args, timeout = 10_000) {
-  return processOutput('git', ['--no-optional-locks', ...args], root, timeout, environments.tooling).trim();
+async function git(cwd, args, timeout = 10_000) {
+  return (await runTrialChild('git', ['--no-optional-locks', ...args], {
+    cwd, timeout, env: environments.tooling,
+  })).trim();
 }
 
 function digestFile(path, limit) {
@@ -63,12 +61,12 @@ function digestFile(path, limit) {
 
 const clientIdentity = () => clientFiles.map(path => digestFile(path, 65536));
 
-export function inspect(compiler, variant) {
+export async function inspect(compiler, variant) {
   if (!isAbsolute(compiler) || !['linux', 'win32'].includes(process.platform) || process.arch !== 'x64') {
     throw new Error('supply an absolute trusted compiler on admitted x86-64 Linux or Windows');
   }
   const executable = realpathSync(compiler);
-  const commit = git(workspace, ['rev-parse', '--verify', 'HEAD']);
+  const commit = await git(workspace, ['rev-parse', '--verify', 'HEAD']);
   return { executable, plan: makePlan(commit, digestFile(executable, 1024 * 1024 * 1024), variant, clientIdentity()) };
 }
 
@@ -82,10 +80,12 @@ export function verifyBuildSource(manifest, sourceSha256) {
   }
 }
 
-function compile(root, compiler, name, target, sourceSha256, remaining) {
+async function compile(root, compiler, name, target, sourceSha256, remaining) {
   const args = ['build', entry, '--provider', 'native', '--profile', 'control-flow-v1',
     '--target', target, '--root', root, '--name', name, '--json'];
-  const response = JSON.parse(processOutput(compiler, args, root, remaining(25_000), environments.tooling));
+  const response = JSON.parse(await runTrialChild(compiler, args, {
+    cwd: root, timeout: remaining(25_000), env: environments.tooling, compiler: true,
+  }));
   const bundle = join(root, '.zryna', 'out', name + '.build');
   const manifestPath = '.zryna/out/' + name + '.build/zryna-manifest-v2.json';
   if (!response.ok || response.manifest !== manifestPath) throw new Error('unexpected compiler bundle');
@@ -107,10 +107,10 @@ function compile(root, compiler, name, target, sourceSha256, remaining) {
   return { target, file, sha256: metadata.sha256, graph: manifest.graph_sha256 };
 }
 
-function measure(root, artifact, workload, plan, remaining) {
-  const result = JSON.parse(processOutput(process.execPath, [
+async function measure(root, artifact, workload, plan, remaining) {
+  const result = JSON.parse(await runTrialChild(process.execPath, [
     '--max-old-space-size=64', worker, artifact.file, artifact.target, workload, artifact.sha256,
-  ], root, remaining(10_000), environments.runtime));
+  ], { cwd: root, timeout: remaining(10_000), env: environments.runtime }));
   const expected = corpus[workload].map(args => exactResult(...args));
   const checksum = (expected.reduce((sum, value) => (sum + value) | 0, 0) * plan.repeats) | 0;
   const correct = Array.isArray(result.actual) && result.actual.length === expected.length
@@ -118,17 +118,17 @@ function measure(root, artifact, workload, plan, remaining) {
   return { ...result, correct };
 }
 
-function paired(root, artifacts, workload, plan, remaining, pairs) {
+async function paired(root, artifacts, workload, plan, remaining, pairs) {
   for (let index = 0; index < plan.samples; index += 1) {
     const order = index % 2 === 0 ? ['baseline', 'candidate'] : ['candidate', 'baseline'];
     const pair = { order: order[0] + '-first' };
     pairs.push(pair);
-    for (const variant of order) pair[variant] = measure(root, artifacts[variant], workload, plan, remaining);
+    for (const variant of order) pair[variant] = await measure(root, artifacts[variant], workload, plan, remaining);
   }
 }
 
-function validateCheckout(plan, remaining) {
-  const listing = git(workspace, ['ls-tree', '-rl', plan.commit], remaining(5000)).split(/\r?\n/);
+async function validateCheckout(plan, remaining) {
+  const listing = (await git(workspace, ['ls-tree', '-rl', plan.commit], remaining(5000))).split(/\r?\n/);
   if (listing.length > plan.maxCheckoutFiles) throw new Error('checkout file limit');
   let bytes = 0;
   const rows = listing.map(line => {
@@ -143,17 +143,16 @@ function validateCheckout(plan, remaining) {
 }
 
 // The worker opens files directly. No command interpreter or repository helper owns its handles.
-export function verifyMaterial(root, inventory, remaining) {
+export async function verifyMaterial(root, inventory, remaining) {
   let result;
   try {
-    const output = execFileSync(process.execPath, ['--max-old-space-size=64', material, root], {
+    const output = await runTrialChild(process.execPath, ['--max-old-space-size=64', material, root], {
       cwd: workspace, env: environments.runtime, input: JSON.stringify(inventory.rows),
-      encoding: 'utf8', timeout: remaining(40_000), maxBuffer: 4096, windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: remaining(40_000), maxBuffer: 4096,
     });
     result = JSON.parse(output);
   } catch (failure) {
-    if (failure.code === 'ETIMEDOUT') throw failure;
+    if (failure.cleanupUnconfirmed) throw failure;
     throw new Error('checkout material changed or content differs');
   }
   if (result.files !== inventory.rows.length || result.bytes !== inventory.bytes) {
@@ -162,21 +161,8 @@ export function verifyMaterial(root, inventory, remaining) {
   return result;
 }
 
-export function retireTrial(parent, scratch, owner) {
-  try {
-    const current = lstatSync(scratch, { bigint: true });
-    if (parent !== realpathSync(tmpdir()) || !/^zryna-local-proposal-[A-Za-z0-9]{6}$/.test(basename(scratch))
-      || dirname(scratch) !== parent || realpathSync(scratch) !== scratch || !current.isDirectory()
-      || current.dev !== owner.dev || current.ino !== owner.ino) return 'identity-changed';
-    rmSync(scratch, { recursive: true, maxRetries: 5, retryDelay: 100 });
-    return 'removed';
-  } catch {
-    return 'unconfirmed';
-  }
-}
-
-export function trial({ executable, plan }, approval) {
-  if (approval !== plan.approval || !isDeepStrictEqual(inspect(executable, plan.variant).plan, plan)) {
+export async function trial({ executable, plan }, approval) {
+  if (approval !== plan.approval || !isDeepStrictEqual((await inspect(executable, plan.variant)).plan, plan)) {
     throw new Error('approve the exact prospective plan first');
   }
   const parent = realpathSync(tmpdir());
@@ -193,36 +179,37 @@ export function trial({ executable, plan }, approval) {
   let patch;
   let error;
   let cleanup;
+  let retainScratch = false;
   let phase = 'checkout-inventory';
   let checkout;
   try {
-    const inventory = validateCheckout(plan, remaining);
+    const inventory = await validateCheckout(plan, remaining);
     phase = 'checkout-clone';
-    git(scratch, ['-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always',
+    await git(scratch, ['-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always',
       '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=' + join(scratch, 'no-hooks'),
       'clone', '--quiet', '--template=', '--depth=1',
       '--no-tags', pathToFileURL(workspace).href, root], remaining(30_000));
     phase = 'checkout-revision';
-    if (git(root, ['rev-parse', '--verify', 'HEAD'], remaining(5000)) !== plan.commit) {
+    if (await git(root, ['rev-parse', '--verify', 'HEAD'], remaining(5000)) !== plan.commit) {
       throw new Error('selected source revision changed');
     }
     phase = 'checkout-material';
-    checkout = verifyMaterial(root, inventory, remaining);
+    checkout = await verifyMaterial(root, inventory, remaining);
     checkout.elapsedMs = Number((process.hrtime.bigint() - start) / 1_000_000n);
     mkdirSync(dirname(join(root, entry)), { recursive: true });
     writeFileSync(join(root, entry), baseline, { flag: 'wx', mode: 0o600 });
     const original = {};
     for (const target of targets) {
       phase = 'baseline-compile-' + target;
-      original[target] = compile(root, executable, 'proposal_baseline_' + target, target,
+      original[target] = await compile(root, executable, 'proposal_baseline_' + target, target,
         plan.baselineSha256, remaining);
     }
     for (const target of targets) {
       phase = 'baseline-probe-' + target;
       const row = evidence[target];
       row.probe = {
-        short: measure(root, original[target], 'probeShort', plan, remaining),
-        long: measure(root, original[target], 'probeLong', plan, remaining),
+        short: await measure(root, original[target], 'probeShort', plan, remaining),
+        long: await measure(root, original[target], 'probeLong', plan, remaining),
       };
       row.original = { sha256: original[target].sha256, graph: original[target].graph };
     }
@@ -235,29 +222,32 @@ export function trial({ executable, plan }, approval) {
       for (const target of targets) {
         const row = evidence[target];
         phase = 'candidate-compile-' + target;
-        const candidate = compile(root, executable, 'proposal_candidate_' + target, target,
+        const candidate = await compile(root, executable, 'proposal_candidate_' + target, target,
           plan.candidateSha256, remaining);
         row.candidate = { sha256: candidate.sha256, graph: candidate.graph };
         const artifacts = { baseline: original[target], candidate };
         phase = 'fixed-oracles-' + target;
-        row.validation = Object.fromEntries(['fresh', 'heldOut'].map(workload =>
-          [workload, {
-            baseline: measure(root, artifacts.baseline, workload, plan, remaining),
-            candidate: measure(root, artifacts.candidate, workload, plan, remaining),
-          }]));
-        row.correct = Object.values(row.validation).every(pair => pair.baseline.correct && pair.candidate.correct);
+        const validation = {};
+        for (const workload of ['fresh', 'heldOut']) {
+          validation[workload] = {
+            baseline: await measure(root, artifacts.baseline, workload, plan, remaining),
+            candidate: await measure(root, artifacts.candidate, workload, plan, remaining),
+          };
+        }
+        row.validation = validation;
+        row.correct = Object.values(validation).every(pair => pair.baseline.correct && pair.candidate.correct);
         if (row.correct) {
           for (const workload of ['fresh', 'heldOut']) {
             phase = 'paired-' + target + '-' + workload;
             row[workload] = [];
-            paired(root, artifacts, workload, plan, remaining, row[workload]);
+            await paired(root, artifacts, workload, plan, remaining, row[workload]);
             row.correct &&= row[workload].every(pair => pair.baseline.correct && pair.candidate.correct);
           }
         }
       }
     }
     phase = 'final-identity';
-    if (git(workspace, ['rev-parse', '--verify', 'HEAD'], remaining(5000)) !== plan.commit
+    if (await git(workspace, ['rev-parse', '--verify', 'HEAD'], remaining(5000)) !== plan.commit
       || digestFile(executable, 1024 * 1024 * 1024) !== plan.compilerSha256
       || JSON.stringify(clientIdentity()) !== JSON.stringify(plan.clientSha256)) {
       throw new Error('trial inputs changed');
@@ -272,9 +262,10 @@ export function trial({ executable, plan }, approval) {
     }
     const kind = failure.code === 'ETIMEDOUT' ? 'child-time-limit'
       : failure.code === 'SOURCE_IDENTITY_MISMATCH' ? 'source-identity-mismatch' : 'trial-unavailable';
+    retainScratch = failure.cleanupUnconfirmed === true;
     error = { kind, phase, diagnostics };
   } finally {
-    cleanup = retireTrial(parent, scratch, owner);
+    cleanup = retainScratch ? 'unconfirmed' : retireTrial(parent, scratch, owner);
   }
   const elapsedMs = Number((process.hrtime.bigint() - start) / 1_000_000n);
   if (!error && cleanup !== 'removed') error = { kind: 'cleanup-unconfirmed', phase: 'cleanup', diagnostics: [] };

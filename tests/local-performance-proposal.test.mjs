@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import {
   admitPatch, baseline, corpus, decide, entry, exactResult, makePlan, proposal, samples, targets,
 } from '../scripts/performance-proposal/model.mjs';
-import { retireTrial, trial, verifyBuildSource, verifyMaterial } from '../scripts/performance-proposal/trial.mjs';
+import { trial, verifyBuildSource, verifyMaterial } from '../scripts/performance-proposal/trial.mjs';
+import { retireTrial, runTrialChild } from '../scripts/performance-proposal/lifecycle.mjs';
 
 const digest = 'a'.repeat(64);
-const configuration = makePlan('b'.repeat(40), digest, 'correct', [digest, digest, digest, digest, digest]);
+const configuration = makePlan('b'.repeat(40), digest, 'correct', Array(6).fill(digest));
 
 const measure = (ns, rssKiB) => ({ ns, rssKiB, correct: true });
 const pair = index => ({
@@ -70,8 +73,8 @@ test('faster incorrect, memory-regressing, noisy and inconclusive controls do no
   }
 });
 
-test('unapproved plans and candidate writes outside the reviewed scalar patch are rejected', () => {
-  assert.throws(() => trial({ plan: configuration }, 'bad-approval'), /approve the exact prospective plan/);
+test('unapproved plans and candidate writes outside the reviewed scalar patch are rejected', async () => {
+  await assert.rejects(trial({ plan: configuration }, 'bad-approval'), /approve the exact prospective plan/);
   const patch = proposal(configuration);
   assert.equal(admitPatch(configuration, patch), patch.after);
   for (const edited of [
@@ -122,7 +125,7 @@ test('the compiler manifest must bind the exact planned source for each variant'
   }
 });
 
-test('the measured checkout must contain exactly the expected unfiltered source bytes', () => {
+test('the measured checkout must contain exactly the expected unfiltered source bytes', async () => {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'checked-trial-'));
   const git = (...args) => execFileSync('git', args, {
     cwd: root, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -137,20 +140,20 @@ test('the measured checkout must contain exactly the expected unfiltered source 
     const bytes = Buffer.byteLength(baseline);
     const inventory = { rows: [['main.zry', bytes, '100644', git('rev-parse', 'HEAD:main.zry')]], bytes };
     const remaining = cap => cap;
-    assert.deepEqual(verifyMaterial(root, inventory, remaining), { files: 1, bytes: inventory.bytes });
-    assert.throws(() => verifyMaterial(root, { ...inventory, rows: [['main.zry', bytes, '100644', 'f'.repeat(40)]] }, remaining),
+    assert.deepEqual(await verifyMaterial(root, inventory, remaining), { files: 1, bytes: inventory.bytes });
+    await assert.rejects(verifyMaterial(root, { ...inventory, rows: [['main.zry', bytes, '100644', 'f'.repeat(40)]] }, remaining),
       /content differs/);
     for (const name of ['../main.zry', '.git/config', '/main.zry', 'main/../main.zry']) {
-      assert.throws(() => verifyMaterial(root,
+      await assert.rejects(verifyMaterial(root,
         { rows: [[name, bytes, '100644', inventory.rows[0][3]]], bytes }, remaining), /material changed/);
     }
-    assert.throws(() => verifyMaterial(root,
+    await assert.rejects(verifyMaterial(root,
       { rows: [...inventory.rows, ...inventory.rows], bytes: 2 * bytes }, remaining), /material changed/);
     writeFileSync(join(root, 'extra.zry'), baseline);
-    assert.throws(() => verifyMaterial(root, inventory, remaining), /material changed/);
+    await assert.rejects(verifyMaterial(root, inventory, remaining), /material changed/);
     rmSync(join(root, 'extra.zry'));
     writeFileSync(file, baseline.replace('32768', '32767'));
-    assert.throws(() => verifyMaterial(root, inventory, remaining), /material changed|content differs/);
+    await assert.rejects(verifyMaterial(root, inventory, remaining), /material changed|content differs/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -171,4 +174,75 @@ test('cleanup is limited to the recorded trial directory and preserves mismatche
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+});
+
+test('child deadline kills a process that ignores graceful termination', { timeout: 5000 }, async t => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'zryna-proposal-deadline-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const start = performance.now();
+  await assert.rejects(runTrialChild(process.execPath, ['-e', [
+    "process.on('SIGTERM', () => {});",
+    "require('node:fs').writeFileSync('ready', 'started');",
+    'setInterval(() => {}, 1000);',
+  ].join('\n')], { cwd: root, timeout: 800 }), { code: 'ETIMEDOUT', cleanupUnconfirmed: true });
+  assert.equal(readFileSync(join(root, 'ready'), 'utf8'), 'started');
+  assert(performance.now() - start < 4000);
+});
+
+test('unframed compiler exit cannot confirm cleanup, including exit zero', async () => {
+  for (const status of [0, 1]) {
+    await assert.rejects(runTrialChild(process.execPath, ['-e', 'process.exitCode = ' + status],
+      { cwd: tmpdir(), timeout: 5000, compiler: true }), { code: status, cleanupUnconfirmed: true });
+  }
+});
+
+test('compiler cleanup failure preserves the original diagnostic and private checkout', { timeout: 15000 }, async t => {
+  const parent = realpathSync(tmpdir());
+  const fixture = mkdtempSync(join(parent, 'zryna-proposal-child-'));
+  const trace = join(fixture, 'scratch-path');
+  const repo = join(fixture, 'repo');
+  t.after(() => {
+    try {
+      const scratch = readFileSync(trace, 'utf8');
+      retireTrial(parent, scratch, lstatSync(scratch, { bigint: true }));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    rmSync(fixture, { recursive: true, force: true });
+  });
+  const source = new URL('../scripts/', import.meta.url);
+  const module = join(repo, 'scripts', 'performance-proposal', 'trial.mjs');
+  mkdirSync(dirname(module), { recursive: true });
+  copyFileSync(new URL('local-performance-proposal.mjs', source), join(repo, 'scripts', 'local-performance-proposal.mjs'));
+  for (const name of ['trial', 'model', 'lifecycle', 'worker', 'material']) {
+    const file = name + '.mjs';
+    copyFileSync(new URL('performance-proposal/' + file, source), join(dirname(module), file));
+  }
+  writeFileSync(join(repo, 'build'), [
+    "const fs = require('node:fs');",
+    "const path = require('node:path');",
+    "fs.writeFileSync(" + JSON.stringify(trace) + ", path.dirname(process.cwd()));",
+    "fs.writeFileSync('possible-output', 'preserved');",
+    "console.log(JSON.stringify({version: 1, ok: false, command: 'build', diagnostics: [{code: 'ZRYNA-C4205'}]}));",
+    "process.exitCode = 6;",
+  ].join('\n'));
+  const git = (...args) => execFileSync('git', args, {
+    cwd: repo, stdio: 'ignore', windowsHide: true,
+  });
+  git('init', '--quiet', '--template=');
+  git('-c', 'core.autocrlf=false', 'add', '--', '.');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+    '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=unused', 'commit', '-qm', 'Trial fixture');
+
+  const { inspect, trial: run } = await import(pathToFileURL(module).href);
+  const reviewed = await inspect(process.execPath, 'correct');
+  assert.equal(reviewed.plan.clientSha256.length, 6);
+  const helper = readFileSync(join(dirname(module), 'lifecycle.mjs'));
+  assert(reviewed.plan.clientSha256.includes(createHash('sha256').update(helper).digest('hex')));
+  const result = await run(reviewed, reviewed.plan.approval);
+  assert.deepEqual(result.error, { kind: 'trial-unavailable', phase: 'baseline-compile-javascript',
+    diagnostics: ['ZRYNA-C4205'] });
+  assert.equal(result.cleanup, 'unconfirmed');
+  assert.equal(result.decision.status, 'no-recommendation');
+  assert.equal(readFileSync(join(readFileSync(trace, 'utf8'), 'checkout', 'possible-output'), 'utf8'), 'preserved');
 });

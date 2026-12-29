@@ -73,9 +73,12 @@ summaries and remaining uncertainty. Compare the `patch` and `reversePatch` in t
 The client leaves the developer's checkout unchanged. It verifies the trial directory
 identity before cleanup and retries transient sharing failures. Require `cleanup` to be
 `removed`. A changed identity, unconfirmed cleanup or time overrun prevents a recommendation.
-A prior trial failure remains visible alongside the cleanup status. Decline by
-discarding the report. If the exact patch was applied separately, verify the current candidate
-bytes before applying the recorded reverse patch. Review both patches against the exact
+If a child exceeds its deadline, the runner requests forced termination and waits up to
+one second for it to close. A timeout, abnormal termination or unconfirmed compiler cleanup
+leaves the private trial directory in place. The original trial failure remains visible
+alongside the cleanup status. Decline by discarding the report. If the exact patch was applied
+separately, verify the current candidate bytes before applying the recorded reverse patch.
+Review both patches against the exact
 LF sample bytes. For this sample, use `git -c core.autocrlf=false apply` with the reviewed
 patch so that a host's line-ending preferences do not alter the approved bytes.
 Existing edits require independent review.

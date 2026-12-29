@@ -59,7 +59,7 @@ export function exactResult(value, count) {
 
 export function makePlan(commit, compilerSha256, variant, clientSha256) {
   if (!Object.hasOwn(changes, variant) || !/^[0-9a-f]{40}$/.test(commit)
-    || !/^[0-9a-f]{64}$/.test(compilerSha256) || clientSha256.length !== 5
+    || !/^[0-9a-f]{64}$/.test(compilerSha256) || clientSha256.length !== 6
     || !clientSha256.every(value => /^[0-9a-f]{64}$/.test(value))) {
     throw new Error('unrecognized fixture or tool identity');
   }
