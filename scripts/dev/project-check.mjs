@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { pinFile } from '../stability-gates/release-build-input.mjs';
 import { commit } from '../structure/repository.mjs';
 import { waitForCommand } from './command-close.mjs';
+import { projectBuildEvidence } from './project-build-evidence.mjs';
 import { digest } from './workspace.mjs';
 
 const checkout = fileURLToPath(new URL('../../', import.meta.url));
@@ -87,7 +88,7 @@ export async function projectCommand(cwd, executable, args, signal, phase) {
 }
 
 // Every proposal is built in a clean local checkout. Only fixed, typed scalar calls are allowed.
-export async function verify(trusted, tools, source, examples, signal) {
+export async function verify(trusted, tools, source, examples, signal, { captureBuild = false } = {}) {
   const evidence = { build: false, checked: 0, correct: false };
   let scratch;
   let scratchRetained = false;
@@ -118,8 +119,11 @@ export async function verify(trusted, tools, source, examples, signal) {
       }
       return response;
     }
-    await call('build', 'clean', []);
+    const built = await call('build', 'clean', []);
     evidence.build = true;
+    if (captureBuild) {
+      evidence.buildEvidence = projectBuildEvidence(root, built.manifest, sample + '/main.zry', source);
+    }
     for (const { args, expected } of examples) {
       const response = await call('run', 'case-' + evidence.checked, ['--node', process.execPath, '--export', 'missing',
         ...args.map(value => '--arg=i32:' + value)]);

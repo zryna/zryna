@@ -74,7 +74,7 @@ export class SampleWorkspace {
     return { ...record, approval: hash(record) };
   }
 
-  async apply(plan, { approve, check, execute, signal } = {}) {
+  async apply(plan, { approve, check, execute, signal, captureBuild = false } = {}) {
     requireValue(check === true && execute === true, 'approve checking and local execution separately');
     requireValue(typeof approve === 'string' && approve === plan?.approval, 'approve the exact plan');
     const current = this.#current;
@@ -116,8 +116,10 @@ export class SampleWorkspace {
         history.push(entry);
         if (this.#current !== current) return report('source-changed');
         if (isDeepStrictEqual(current.files, files)) return report('already-applied');
+        const attemptStarted = captureBuild ? performance.now() : 0;
         try {
-          entry.result = await verify(this.#tools.compiler, expected.tools, files[file], expected.task.examples, active);
+          entry.result = await verify(this.#tools.compiler, expected.tools, files[file], expected.task.examples, active,
+            { captureBuild });
         } catch (error) {
           if (!(error instanceof VerificationFailure) || error.reason !== 'compiler-rejected') throw error;
           entry.result = { build: error.phase === 'run', checked: 0, correct: false,
@@ -128,6 +130,8 @@ export class SampleWorkspace {
           });
           const preview = await session.preview({ signal: active });
           if (preview) entry.advice = { code: preview.code, edits: preview.edits, approval: preview.approval };
+        } finally {
+          if (captureBuild) entry.elapsedMs = Math.ceil(performance.now() - attemptStarted);
         }
         checkpoint();
         if (this.#current !== current) return report('source-changed');

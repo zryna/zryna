@@ -95,9 +95,29 @@ and retain the exact platform and binary identities in each report.
 
 The comparison exercises a bounded checkout edit loop. It provides no model accuracy estimate,
 provider cost, cross-host performance claim, release qualification, or claim about all programs.
-Persistent-session timings from #612 and project creation/update measurements from #619 have
-separate boundaries. The runner uses public local fixtures and prebuilt explicit executables.
-It makes no requests to external services and saves no credentials or private prompts.
+Persistent-session timings from #612 and the project trace below have separate boundaries.
+The runner uses public local fixtures and prebuilt explicit executables. It makes no requests
+to external services and saves no credentials or private prompts.
+
+## Project creation and update trace
+
+Run the [#619 sample](LOCAL_PROJECT_WALKTHROUGH.md) on each host with pinned Node
+and trusted executables built from the candidate revision.
+
+```text
+node scripts/dev/project-trace.mjs --compiler ABS_ZRYNA --semantic ABS_SEMANTIC_CONTEXT --checker ABS_DEVELOPMENT_CHECK
+node --test tests/development-project-trace.test.mjs
+```
+
+Creation rejects reversed operands and checks the correction against four fixed cases.
+The update checks five cases. The report records input identities, context bytes, token
+estimates, times and failures. Failed creation leaves the update unrun. After the timed stages,
+fresh checkouts rebuild and recheck each accepted source. Agreement requires matching source,
+manifest and JavaScript byte digests.
+
+Keep each host's trace separate from the lexical comparison. Peak RSS covers the collector.
+Exit 0 records two agreeing stages, exit 1 a failed or incomplete trace, exit 130 an interruption,
+and exit 2 invalid launch inputs.
 
 ## Observed on Linux x64
 

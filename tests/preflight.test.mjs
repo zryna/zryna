@@ -36,6 +36,7 @@ import './development-semantic.test.mjs';
 import './development-evaluation.test.mjs';
 import './development-evaluation-cleanup.test.mjs';
 import './development-evaluation-material.test.mjs';
+import './development-project-trace.test.mjs';
 import './development-loop-cleanup.test.mjs';
 import './development-typed-web.test.mjs';
 import './portable-server-replicas.test.mjs';
