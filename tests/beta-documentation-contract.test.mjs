@@ -44,6 +44,56 @@ function checkPilotBoundary(pilot, setup) {
   assert(normalized(setup).includes('Explicit Run remains limited to scalar and M2'));
 }
 
+function checkPilotReport(report) {
+  function section(title) {
+    const parts = report.split('\n## ' + title + '\n');
+    assert.equal(parts.length, 2, title);
+    return parts[1].split('\n## ')[0];
+  }
+  const fixed = section('Installation and fixed workflows');
+  assert.deepEqual(fixed.match(/^\| Candidate .*$/gm), [
+    '| Candidate install and `--version` | setup / M1 | host | reviewed digests | admitted; expected version | | | |',
+    '| Candidate CLI | default M1 | JavaScript | `main()` | `i32 42` | | | |',
+    '| Candidate CLI | default M1 | WebAssembly | `main()` | `i32 42` | | | |',
+    '| Candidate editor | scalar | JavaScript Run | `add(13, -4)` | `i32 9` | | | |',
+    '| Candidate editor | scalar | WebAssembly Run | `double(13)` | `i32 26` | | | |',
+    '| Candidate editor | M2 control flow | JavaScript Run | `accumulate(true, 5)` | `i32 10` | | | |',
+    '| Candidate editor | M2 control flow | WebAssembly Run | `accumulate(false, 3)` | `i32 -6` | | | |',
+    '| Candidate editor | scalar / M2 | format, diagnostic, save | guide exercise | guide observations | | | |',
+  ]);
+
+  const m3 = section('Separate installed M3 editor observations');
+  assert.match(m3, /M3 Run remains unavailable/);
+  assert.match(m3, /^\| Format M3 with a saved import \|.*saved `math\.zry`.*second Format Document request makes no edit\./m);
+  assert.match(m3, /^\| M3 diagnostics with a saved import \|.*code and location/m);
+  assert.doesNotMatch(m3, /Run Saved File|expect.*i32/);
+
+  const recovery = section('Optional local rollback and removal observations');
+  assert(normalized(recovery).includes('record rollback as `not run`'));
+  assert(normalized(recovery).includes('Remove only the candidate installation and its dedicated profile.'));
+  assert.match(recovery, /^\| Reopen previous setup \|.*previously verified installation/m);
+  assert.match(recovery, /^\| Remove candidate setup \|.*separate practice project and any retained outputs remain accessible/m);
+}
+
+test('pilot report keeps M3 saved-import and local recovery observations outside the fixed setup rows', () => {
+  checkPilotReport(read('BETA_PILOT_REPORT'));
+});
+
+test('pilot report rejects changed setup rows, M3 Run and broader removal instructions', () => {
+  const report = read('BETA_PILOT_REPORT');
+  for (const [before, after] of [
+    ['JavaScript | `main()` | `i32 42`', 'JavaScript | `main()` | `i32 41`'],
+    ['| Checkout comparison | default M1 |', '| Candidate CLI | default M1 |'],
+    ['## Separate installed M3 editor observations\n', ''],
+    ["M3 Run remains unavailable", 'M3 Run is available'],
+    ['| M3 diagnostics with a saved import |', '| M3 Run |'],
+    ['Remove only the candidate installation and its\ndedicated profile.', 'Remove the candidate and practice project.'],
+  ]) {
+    assert(report.includes(before), before);
+    assert.throws(() => checkPilotReport(report.replace(before, after)), before);
+  }
+});
+
 test('beta release docs retain completed upgrades and open external pilot gates', () => {
   checkReleaseBoundary(read('BETA_DISTRIBUTION'), read('BETA_INSTALLATION'), read('ROADMAP'));
 });

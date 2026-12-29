@@ -1,9 +1,10 @@
 # Model-assisted development
 
-[Tracking issue #608](https://github.com/zryna/zryna/issues/608) coordinates this proposed work.
-The [delivery roadmap](ROADMAP.md) owns the release sequence. These proposals add no release
-prerequisite or supported target. The first checkout experiment is the
-[Semantic Context Graph](DEVELOPMENT_CONTEXT.md#query-verified-calls). Later stages remain proposals.
+[Tracking issue #608](https://github.com/zryna/zryna/issues/608) tracks the work below.
+The [delivery roadmap](ROADMAP.md) owns the release sequence. Checkout experiments add no release
+prerequisite or supported target. Start with the [source and test map](DEVELOPMENT_CONTEXT.md#navigation-by-work-area).
+Use [compact search](DEVELOPMENT_CONTEXT.md#compact-lexical-discovery) to find candidate locations and
+the [Semantic Context Graph](DEVELOPMENT_CONTEXT.md#query-verified-calls) to check actual call relationships.
 Use the linked issues for acceptance tests, dependencies and current progress.
 
 ## What each stage must establish
@@ -45,7 +46,23 @@ Suppose a developer asks for the missing integer in `2 + x = 4`.
 5. Show the diff, assumptions, verification results and residual risks. Require review before
    applying changes. Publishing and access to secrets remain separate permissions.
 
+### Try the project workflow
+
+Follow the [missing addend walkthrough](LOCAL_PROJECT_WALKTHROUGH.md#create-the-sample) to preview
+two candidate implementations. For known amount 2 and total 4, the reversed subtraction
+returns −2. The fixed cases reject it. The second proposal returns 2 and must also pass
+the other cases. Then [change the requirement](LOCAL_PROJECT_WALKTHROUGH.md#change-the-requirement-and-undo-it)
+to clamp a negative answer to zero, review the new approval digest and preview rollback.
+The [project tests](../tests/development-local-project.test.mjs) exercise this sequence with
+a local compiler and check what happens when approval is missing or a file changes during review.
+
 ## Measuring progress
+
+See the [paired method](DEVELOPMENT_EVALUATION.md#paired-method) and the observations for
+[Linux](DEVELOPMENT_EVALUATION.md#observed-on-linux-x64) and
+[Windows](DEVELOPMENT_EVALUATION.md#observed-on-windows-x64). The fixed edit tasks measure
+scripted changes. The [performance review](LOCAL_PERFORMANCE_PROPOSALS.md#inspect-decline-or-reverse)
+uses a separate workload and can decline a proposed speedup when measurements disagree.
 
 Record the exact workload, source revision, supported profiles, host, toolchain and cold or warm
 state. Compare lexical context, verified queries and the complete edit loop on identical tasks.

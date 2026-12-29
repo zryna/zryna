@@ -239,4 +239,21 @@ test('the checkout example workflow runs focused Rust and Node tests on both hos
   assert.match(replay.run, /examples\/incremental_check\$suffix/);
   assert.equal(replay.run.trimEnd().split('\n').at(-1),
     'node tests/development-loop-replay.mjs $cold $compiler $warm');
+  const projectSuites = [
+    'tests/development-task.test.mjs', 'tests/development-diagnostic-fix.test.mjs',
+    'tests/development-local-project.test.mjs',
+  ];
+  for (const file of [
+    ...projectSuites, 'scripts/dev/command-close.mjs', 'scripts/dev/diagnostic-fix.mjs',
+    'scripts/dev/local-project.mjs',
+    'scripts/dev/project-check.mjs', 'scripts/dev/project-sample.mjs', 'scripts/dev/task.mjs',
+    'scripts/dev/task-spec.mjs', 'spec/diagnostics/diagnostic-fix-v1.schema.json',
+  ]) assert(paths.includes(file), file);
+  const projects = job.steps[11];
+  assert.equal(projects.shell, 'pwsh');
+  for (const variable of ['ZRYNA_SEMANTIC_EXAMPLE', 'ZRYNA_NATIVE_CHECK', 'ZRYNA_SAMPLE_COMPILER']) {
+    assert(projects.run.includes('$env:' + variable + ' = (Get-Item -LiteralPath '), variable);
+  }
+  assert.equal(projects.run.trimEnd().split('\n').at(-1),
+    'node --test --test-concurrency=1 ' + projectSuites.join(' '));
 });

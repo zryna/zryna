@@ -39,21 +39,20 @@ export async function fixture(context, { version = '0.2.3', executable, lightwei
     env: { ...process.env, GIT_AUTHOR_DATE: '2000-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2000-01-01T00:00:00Z' },
     stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] }).trim();
   git(['init', '-b', 'main']);
-  // Git can canonicalize Windows temporary paths differently from os.tmpdir().
-  source = path.resolve(git(['rev-parse', '--show-toplevel']));
-  git(['config', 'user.name', 'Fixture Contributor']);
-  git(['config', 'user.email', 'fixture@example.invalid']);
+  // The independent source reader observes the checkout's line-ending policy.
   git(['config', 'core.autocrlf', 'false']);
-  git(['config', 'commit.gpgsign', 'false']);
-  git(['config', 'tag.gpgsign', 'false']);
   git(['add', '.']);
   if (executable) {
     await chmod(path.join(source, executable), 0o755);
     git(['update-index', '--chmod=+x', executable]);
   }
-  git(['commit', '-m', 'Documentation fixture']);
-  const commit = git(['rev-parse', 'HEAD']), tree = git(['show', '-s', '--format=%T', 'HEAD']);
-  git(lightweight ? ['tag', 'playground-v0.1.0'] : ['tag', '-a', 'playground-v0.1.0', '-m', 'Documentation fixture']);
+  const identity = ['-c', 'user.name=Fixture Contributor', '-c', 'user.email=fixture@example.invalid'];
+  git([...identity, '-c', 'commit.gpgsign=false', 'commit', '-m', 'Documentation fixture']);
+  // Read both object IDs and Git's canonical Windows path in one process.
+  const [top, commit, tree] = git(['rev-parse', '--show-toplevel', 'HEAD', 'HEAD^{tree}']).split(/\r?\n/);
+  source = path.resolve(top);
+  const tag = 'playground-v0.1.0';
+  git([...identity, '-c', 'tag.gpgsign=false', 'tag', ...(lightweight ? [tag] : ['-a', tag, '-m', 'Documentation fixture'])]);
   const environment = { GITHUB_EVENT_NAME: 'push', GITHUB_REPOSITORY: 'zryna/zryna',
     GITHUB_REF: 'refs/tags/playground-v0.1.0', GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'playground-v0.1.0',
     GITHUB_REF_PROTECTED: 'true', GITHUB_SHA: commit, GITHUB_WORKFLOW_SHA: commit,

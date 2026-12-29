@@ -1,14 +1,14 @@
 // Frozen declared-scope snapshot; changing these identities requires review, never a run-derived waiver.
 export const INDEX_PATH = 'tests/stability-contract-coverage-v2.json';
-export const INDEX_SHA256 = '454a956162ebd585c0101a797ec040e04ebb9843d7d20b6426312ca89f4f6130';
+export const INDEX_SHA256 = '9cf42b7f9a3e46fcb95ca4ae852ceaccfa232747cd0c808881cdabd0f5c34395';
 // Informational merged-base references; neither is a candidate/source/host receipt.
 export const MERGED_REVISION = '4a5b9d423051e78766899d1d5f46ef3f4e0f39d6';
 export const MERGED_TREE = 'f4908f76574c405b68be39a65ccb74ca36c3fefa';
 export const PLAN_SHA256 = "c081c8b0338c79b76a601161ae5614bfa5792342ddf29ef2acf21022412337cc";
-export const MATERIAL_SHA256 = '0619d8320af76cfb98d91ce2e69e4d19effdb9ed0558e0ed69b8d952a759de41';
+export const MATERIAL_SHA256 = '2936e04d3971f4a57690d7a9aac1bcbdf31e208998e2491dd3d97ecbdd0a1363';
 export const LEGACY_SHA256 = 'f339c9edba6773d63a252908dbfa094875a5ecb7c66843dd8017142f547e787b';
 export const ROWS = Object.freeze([
-  Object.freeze(["m1-default-language-cli-manifest", "887fe042e08b58c4a10adf2dc56bf4cd28649090465f5339137fc8d9589bf5f4"]),
+  Object.freeze(["m1-default-language-cli-manifest", "8f2b11bd9ffd7dc00d48853a769f378d1ac39f9531f2f5bf7584325f57725ca6"]),
   Object.freeze(["m2-control-flow-modules", "ff8a0126fd558b7573b6e2096318fa485497d2fa45e75591c5e37602a4b886f0"]),
   Object.freeze(["m3-data-ownership", "42772b698ae4a32ccf9d77e4ac9a29f4d697621517c54f121bcf1a578246d11c"]),
   Object.freeze(["m7-bounded-generics-candidate", "b78daece79d20a50facd05f5fa333c5535fa9345b0f15ba19e58c04ac4bf8a68"]),

@@ -8,10 +8,15 @@ import { removeOwned, sha } from './source.mjs';
 
 const OUTPUT_LIMIT = 2 * 1024 * 1024;
 const BUNDLE_LIMIT = 16 * 1024 * 1024;
+const CLEANUP_EXIT_STATUS = 6;
 export const PROFILE = 'control-flow-v1';
 
 function child(root, executable, args, stdin = 'ignore') {
   return spawn(executable, args, { cwd: root, stdio: [stdin, 'pipe', 'pipe'], shell: false, windowsHide: true });
+}
+
+function cleanupUnconfirmed(message, cause) {
+  return Object.assign(new Error(message, { cause }), { code: 'cleanup-unconfirmed' });
 }
 
 export function processResult(root, executable, args) {
@@ -26,11 +31,8 @@ export function processResult(root, executable, args) {
       if (length <= OUTPUT_LIMIT) out.push(bytes);
     });
     process.on('close', (status, signal) => {
-      if (signal !== null || length > OUTPUT_LIMIT) {
-        fail(new Error('compiler process closed without a bounded result'));
-      } else {
-        done({ status, text: Buffer.concat(out).toString('utf8') });
-      }
+      const text = length <= OUTPUT_LIMIT ? Buffer.concat(out).toString('utf8') : null;
+      done({ status, signal, text });
     });
   });
 }
@@ -46,7 +48,7 @@ function checkBody(result, entry) {
 
 export async function cold(root, executable, entry) {
   const { status, text } = await processResult(root, executable, [entry]);
-  if (status !== 0 && status !== 1) throw new Error('cold native check unavailable');
+  if (text === null || (status !== 0 && status !== 1)) throw new Error('cold native check unavailable');
   const result = checkBody(JSON.parse(text), entry);
   if ((result.graph !== null) !== (status === 0)) throw new Error('inconsistent native check response');
   return { mode: 'cold', result };
@@ -134,6 +136,20 @@ function readBounded(path, limit) {
   return bytes;
 }
 
+function compilerResponse(text, status, command) {
+  let response;
+  try {
+    response = JSON.parse(text);
+  } catch (cause) {
+    throw cleanupUnconfirmed('compiler closed without a valid result', cause);
+  }
+  if (status < 0 || status >= CLEANUP_EXIT_STATUS || response?.version !== 1 || response.command !== command
+    || response.ok !== (status === 0) || !Array.isArray(response.diagnostics)) {
+    throw cleanupUnconfirmed('compiler closed without a valid result');
+  }
+  return response;
+}
+
 export async function observe(root, options, command, stem, expectedRevision) {
   const { compiler, entry, target, exported, args } = options;
   const outputParent = join(root, '.zryna', 'out');
@@ -142,13 +158,15 @@ export async function observe(root, options, command, stem, expectedRevision) {
   const prior = ['--profile', PROFILE, '--provider', 'native', '--root', root, '--target', target,
     '--name', stem, '--node', process.execPath, '--json'];
   if (command === 'run') prior.push('--export', exported, ...args.map(argument => '--arg=' + argument));
+  let retainBundle = false;
   try {
-    const { text, status } = await processResult(root, compiler, [command, entry, ...prior]);
-    const response = JSON.parse(text);
-    if (status === 6) {
-      throw Object.assign(new Error('compiler could not confirm cleanup'), { code: 'cleanup-unconfirmed' });
+    const { text, status, signal } = await processResult(root, compiler, [command, entry, ...prior]);
+    if (signal !== null || status === null || status === CLEANUP_EXIT_STATUS) {
+      throw cleanupUnconfirmed('compiler could not confirm cleanup');
     }
-    if (status !== 0 || response.ok !== true) {
+    if (text === null) throw cleanupUnconfirmed('compiler process closed without a bounded result');
+    const response = compilerResponse(text, status, command);
+    if (status !== 0) {
       if (existsSync(bundle)) throw new Error('failed compiler invocation left a bundle');
       return { status, response };
     }
@@ -184,12 +202,16 @@ export async function observe(root, options, command, stem, expectedRevision) {
       throw new Error('compiler response disagrees with the manifest');
     }
     return { status, response, manifest: manifestBytes, artifacts };
+  } catch (error) {
+    retainBundle = error.code === 'cleanup-unconfirmed';
+    throw error;
   } finally {
-    try {
-      removeOwned(outputParent, bundle);
-    } catch (cause) {
-      throw Object.assign(new Error('local bundle cleanup could not be confirmed', { cause }),
-        { code: 'cleanup-unconfirmed' });
+    if (!retainBundle) {
+      try {
+        removeOwned(outputParent, bundle);
+      } catch (cause) {
+        throw cleanupUnconfirmed('local bundle cleanup could not be confirmed', cause);
+      }
     }
   }
 }

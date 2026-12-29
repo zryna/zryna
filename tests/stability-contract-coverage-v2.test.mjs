@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { parseMethodology } from '../scripts/stability-gates/cli-performance-methodology-v4.mjs';
 import { canonical, sha256 } from '../scripts/stability-gates/input.mjs';
 import { checkDeclaredMaterials, validateDeclaredCoverage, parseDeclaredCoverage } from '../scripts/stability-gates/contract-coverage.mjs';
 import { bytes, pristine, rejects, root, row } from './stability-contract-coverage-support.mjs';
@@ -20,6 +21,19 @@ test('complete-current-scope-index', () => {
   const raw = readFileSync(`${root}/tests/stability-contract-coverage-v2.json`);
   assert.throws(() => parseDeclaredCoverage(Buffer.concat([raw, Buffer.from(' ')])));
   assert.throws(() => parseDeclaredCoverage(Buffer.from('{"format":"first","format":"second"}\n')));
+});
+test('the M1 proof owners name the existing CLI suite and focused command', () => {
+  const declared = row(pristine(), 'm1-default-language-cli-manifest');
+  const [suite, command] = declared.existing_proof_owners;
+  assert.deepEqual(declared.existing_proof_owners.map(item => item.owner), ['apps/zryna/tests/cli.rs', 'package.json']);
+  assert.match(command.obligation, /pnpm m1:check/u);
+  const { scripts } = JSON.parse(readFileSync(`${root}/${command.owner}`, 'utf8'));
+  assert.equal(scripts['m1:check'], 'cargo test --locked -p zryna --test cli m1_ -- --nocapture');
+  const source = bytes(suite.owner).toString('utf8');
+  for (const name of suite.exact_names) assert(source.includes(`fn ${name}(`), name);
+  rejects(doc => {
+    row(doc, declared.id).existing_proof_owners[1].owner = 'scripts/run-m1-conformance.mjs';
+  });
 });
 test('legacy-v1-is-immutable', () => {
   const expected = 'f339c9edba6773d63a252908dbfa094875a5ecb7c66843dd8017142f547e787b';
@@ -47,10 +61,22 @@ test('unknown-extra-and-duplicate-row', () => {
   const cyclic = pristine(); cyclic.unknown = cyclic;
   assert.throws(() => validateDeclaredCoverage(cyclic));
 });
+test('the declared coverage and performance snapshots agree on their shared inputs', () => {
+  const { materials } = parseMethodology(
+    readFileSync(new URL('./cli-performance-methodology-v4.json', import.meta.url)),
+  );
+  const performance = new Map(materials.map(pin => [pin.path, pin]));
+  const shared = pristine().materialPins.filter(pin => performance.has(pin.path));
+  assert.equal(shared.length, 8);
+  for (const pin of shared) {
+    assert.deepEqual(pin, performance.get(pin.path), pin.path);
+  }
+});
 test('changed-authority-or-fixture', () => {
   const document = pristine();
   for (const path of [
-    'docs/CLI.md', 'examples/universal/add.zry',
+    'docs/BETA_DISTRIBUTION.md', 'docs/CLI.md', 'examples/universal/add.zry', 'docs/STABILITY_EVIDENCE_PREPARATION.md',
+    'apps/zryna/tests/m3_public.rs',
     'docs/ARCHITECTURE.md', 'apps/zryna-language-server/tests/process.rs',
   ]) {
     assert.throws(() => checkDeclaredMaterials(document, name => {

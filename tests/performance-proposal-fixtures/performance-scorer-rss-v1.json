@@ -1,0 +1,12 @@
+{
+  "format": "zryna.performance-scorer-rss-control.v1",
+  "extraBytes": 25165824,
+  "batchIterations": 128,
+  "missingExit": 23,
+  "inputs": {
+    "probeShort": [11, 23],
+    "probeLong": [4096, 6144],
+    "fresh": [13, 83, 257],
+    "heldOut": [29, 61, 503]
+  }
+}

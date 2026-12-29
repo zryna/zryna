@@ -8,7 +8,8 @@ import { semantic } from './dev/semantic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const usage = [
-  'node scripts/dev.mjs context <name|path[:line]> [--scope <member|directory>] [--evidence | --around 1..20]',
+  'node scripts/dev.mjs contract [id|path] [--proof OFFSET]',
+  'node scripts/dev.mjs context <name|path[:line]> [--scope <member|directory>] [--compact | --evidence | --around 1..20]',
   '    [--tokens 256..8192] [--offset N --revision HASH] [--delta < previous.json]',
   'node scripts/dev.mjs semantic ENTRY --binary EXE [--symbol NAME|PATH::NAME] [--tokens 256..8192] [--hints]',
   '    [--cursor CURSOR | --delta PREVIOUS_DIGEST | --impact PREVIOUS_DIGEST] [--revision HASH]',
@@ -38,6 +39,11 @@ function number(value, min, max) {
 }
 
 async function main(command, args) {
+  if (command === 'contract') {
+    const [key, { proof }] = parse(args, ['proof']);
+    const { contract } = await import('./dev/contract.mjs');
+    return contract(root, key, number(proof, 0, 9999));
+  }
   if (command === 'ci') {
     const [run, { sha, attempt, wait }] = parse(args, ['sha', 'attempt', 'wait']);
     if (!run || (sha && !/^[a-f0-9]{40}$/.test(sha))) throw new Error('expected run ID and optional full commit');
@@ -65,7 +71,8 @@ async function main(command, args) {
     return check(project, choice, verbose);
   }
   if (command === 'context') {
-    const [query, values] = parse(args, ['scope', 'tokens', 'offset', 'revision', 'around'], ['evidence', 'delta']);
+    const [query, values] = parse(args, ['scope', 'tokens', 'offset', 'revision', 'around'], ['evidence', 'delta', 'compact']);
+    if (values.compact && values.delta) throw new Error('--compact cannot use --delta');
     if (values.evidence && values.around) throw new Error('choose --evidence or --around');
     const page = context(project, query, {
       ...values, around: number(values.around, 1, 20),

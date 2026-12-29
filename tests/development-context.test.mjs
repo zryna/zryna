@@ -3,8 +3,9 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { affected, graph, impact, workspace } from '../scripts/dev/workspace.mjs';
+import { contract } from '../scripts/dev/contract.mjs';
 import { context, delta } from '../scripts/dev/context.mjs';
 
 const member = (id, ...dependencies) => ({ id, root: 'crates/' + id, dependencies });
@@ -95,6 +96,61 @@ test('scoped pages include a test, stable locations, live bytes and a bounded to
   assert.equal(context(project, 'update', options).total, 8);
 });
 
+test('compact pages prioritize source, test and documentation within the default budget', t => {
+  const { project, put, git } = fixture(t);
+  put('crates/a/guide.md', '# Guide\nUse update here.\n');
+  git('add', 'crates/a/guide.md');
+  const options = { scope: 'a', compact: true };
+  const first = context(project, 'update', options);
+  assert.equal(first.v, 1);
+  assert.equal(first.mode, 'compact');
+  assert.equal(first.tokens, 256);
+  assert.equal(first.total, 10);
+  assert(first.next > 0);
+  assert.deepEqual(first.items.slice(0, 3).sort((a, b) => a.path.localeCompare(b.path)), [
+    { path: 'crates/a/guide.md', line: 2, kind: 'doc', owner: 'a' },
+    { path: 'crates/a/src/main.rs', line: 1, kind: 'source', owner: 'a' },
+    { path: 'crates/a/tests/test.rs', line: 1, kind: 'test', owner: 'a' },
+  ]);
+
+  const locations = [];
+  for (let page = first; ; ) {
+    assert.equal(page.offset, locations.length);
+    assert.equal(page.revision, first.revision);
+    assert.equal(page.estimatedTokens, measure(page));
+    assert(page.estimatedTokens <= 256);
+    for (const row of page.items) {
+      assert.deepEqual(Object.keys(row).sort(), ['kind', 'line', 'owner', 'path']);
+      locations.push(row.path);
+    }
+    if (page.next === null) break;
+    assert(page.next > page.offset);
+    page = context(project, 'update', { ...options, offset: page.next, revision: first.revision });
+  }
+  assert.equal(new Set(locations).size, first.total);
+  const full = context(project, 'update', { scope: 'a' });
+  assert.equal(full.mode, 'lexical');
+  assert.deepEqual(locations.sort(), full.items.map(row => row.path).sort());
+});
+
+test('compact pages require matching revisions and reject evidence, excerpts and delta', t => {
+  const { project, put } = fixture(t);
+  const options = { scope: 'a', compact: true };
+  const first = context(project, 'update', options);
+  const full = context(project, 'update', { scope: 'a', tokens: first.tokens });
+  assert.throws(() => context(project, 'update', { ...options, offset: first.next }), /revision/);
+  const next = { ...options, offset: first.next, revision: first.revision };
+  assert.throws(() => context(project, 'dispatch', next), /stale/);
+  assert.throws(() => context(project, 'update', { ...next, compact: false, tokens: first.tokens }), /stale/);
+  assert.throws(() => context(project, 'update', { ...options, evidence: true }), /compact/);
+  assert.throws(() => context(project, 'crates/a/src/main.rs:2', { ...options, around: 1 }), /compact/);
+  assert.throws(() => delta(first, first), /full page/);
+  assert.throws(() => delta(first, full), /full page/);
+  assert.throws(() => delta(full, first), /full page/);
+  put('crates/a/src/main.rs', '\nfn update() {}\n');
+  assert.throws(() => context(project, 'update', next), /stale/);
+});
+
 test('byte-only changes invalidate the result even with identical displayed text', t => {
   const { project, put } = fixture(t);
   const options = { scope: 'scripts', evidence: true };
@@ -155,4 +211,64 @@ test('large Rust tests fit per-file bounds, oversized input and links reject', t
     symlinkSync('../src/private.rs', path);
     assert.throws(() => context(project, 'test'), /symlink/);
   }
+});
+
+test('contract navigation is bounded and cannot qualify declared coverage', () => {
+  const page = key => {
+    const result = contract(join(import.meta.dirname, '..'), key);
+    assert.equal(result.closureStatus, 'blocked');
+    assert.equal(result.proofQualified, false);
+    assert(measure(result) <= 256);
+    return result;
+  };
+  const { ids } = page();
+  assert.equal(ids.length, 25);
+  for (const id of ids) {
+    const row = page(id);
+    assert(row.proposedRule && row.docs.length && row.owners.length);
+  }
+  const id = 'm2-control-flow-modules';
+  assert(page('scripts/run-m2-conformance.mjs').ids.includes(id));
+  assert(page('tests/m2-conformance-v1.json').ids.includes(id));
+  assert(page('docs/CLI.md').ids.length > 1);
+  assert.throws(() => page('../docs/CLI.md'), /unknown contract/);
+});
+
+test('contract proof pages cover every pinned reference in order within the wire budget', () => {
+  const root = join(import.meta.dirname, '..');
+  const { rows } = JSON.parse(readFileSync(join(root, 'tests/stability-contract-coverage-v2.json')));
+  for (const row of rows) {
+    const source = { inputs: row.fixture_or_proof_inputs, owners: row.existing_proof_owners };
+    const seen = new Set();
+    let offset = 0;
+    do {
+      const page = contract(root, row.id, offset);
+      assert.equal(page.proofQualified, false);
+      assert.equal(page.closureStatus, 'blocked');
+      assert.equal(page.offset, seen.size);
+      assert(page.items.length && Buffer.byteLength(JSON.stringify(page)) + 1 <= 768);
+      for (const [path, text] of page.items) {
+        assert(!seen.has(path));
+        assert.equal(typeof text, 'string');
+        assert.equal(path.split('.').reduce((value, part) => value[part], source), text);
+        seen.add(path);
+      }
+      offset = page.next;
+    } while (offset !== null);
+    const count = item => typeof item === 'string' ? 1 :
+      Object.values(item).reduce((total, value) => total + count(value), 0);
+    assert.equal(seen.size, count(source));
+  }
+  assert.throws(() => contract(root, 'docs/CLI.md', 0), /reviewed rule ID/);
+  assert.throws(() => contract(root, rows[0].id, 9999), /unknown proof offset/);
+});
+
+test('invalid contract inventory reveals neither local paths nor malformed content', t => {
+  const root = mkdtempSync(join(tmpdir(), 'contract-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'tests'));
+  const reject = () => assert.throws(() => contract(root), { message: 'reviewed contract inventory unavailable' });
+  reject();
+  writeFileSync(join(root, 'tests/stability-contract-coverage-v2.json'), 'private-sample');
+  reject();
 });

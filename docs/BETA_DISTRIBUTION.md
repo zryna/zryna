@@ -293,7 +293,7 @@ upstream requirements from Zryna clean-host evidence. The release version and su
 must be frozen only after exact-build loader inspection and qualifying clean-host execution.
 
 The observed user-local workflow, exact host prerequisites, PATH setup, first external project,
-owned-file removal, recovery behavior, and current upgrade blocker are recorded in
+owned-file removal, recovery behavior, and reviewed upgrade paths and limits are recorded in
 [Downloadable beta installation and removal](BETA_INSTALLATION.md).
 
 Required evidence includes independent same-tag builds; protected-tag dry runs; clean offline

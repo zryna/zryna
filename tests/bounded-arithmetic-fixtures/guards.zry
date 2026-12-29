@@ -1,0 +1,46 @@
+export function divisionAllowed(dividend: i32, divisor: i32): bool {
+  if (divisor === 0) {
+    return false;
+  }
+  if (dividend === -2147483648) {
+    return divisor !== -1;
+  }
+  return true;
+}
+
+export function guardedAddition(left: i32, right: i32, expected: i32): i32 {
+  // The sign of right makes each subtraction safe in its branch.
+  if (right > 0) {
+    if (left > 2147483647 - right) {
+      return 0;
+    }
+  } else {
+    if (left < -2147483648 - right) {
+      return 0;
+    }
+  }
+  if (left + right === expected) {
+    return 1;
+  }
+  return 2;
+}
+
+export function guardedWithdrawal(balance: i32, amount: i32, expected: i32): i32 {
+  if (amount < 0) {
+    return 0;
+  }
+  if (amount > balance) {
+    return 0;
+  }
+  if (balance - amount === expected) {
+    return 1;
+  }
+  return 2;
+}
+
+export function indexAllowed(index: i32, length: i32): bool {
+  if (index < 0) {
+    return false;
+  }
+  return index < length;
+}

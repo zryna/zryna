@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { resolve, join, dirname, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { buildServerReplicas } from './server-replicas.mjs';
 
 const source = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = resolve(process.argv[2] ?? '');
@@ -13,7 +14,6 @@ if (process.argv.length !== 3 || !outputRelative
 }
 const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 const target = process.platform === 'win32' ? 'x86_64-pc-windows-msvc' : 'x86_64-unknown-linux-gnu';
-const suffix = process.platform === 'win32' ? '.exe' : '';
 function run(executable, args, cwd = source) {
   const result = spawnSync(executable, args, { cwd, encoding: 'utf8', shell: false,
     windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
@@ -25,15 +25,9 @@ const head = run('git', ['rev-parse', 'HEAD']);
 const second = join(output, 'replica-source');
 run('git', ['clone', '--no-hardlinks', '--no-checkout', source, second]);
 run('git', ['checkout', '--detach', head], second);
-const binaries = [];
-for (const [number, cwd] of [[1, source], [2, second]]) {
-  const build = join(output, `build-${number}`);
-  const log = run(process.execPath, [join(cwd, 'scripts/portable-setup/build-server.mjs'),
-    '--source', cwd, '--output', build], cwd);
-  writeFileSync(join(output, `build-${number}.log`), log);
-  binaries.push(join(build, 'target', target, 'release', `zryna-language-server${suffix}`));
-}
-if (digest(binaries[0]) !== digest(binaries[1])) throw new Error('Server replicas differ.');
+const { binaries, serverReplicas } = await buildServerReplicas({
+  source, replicaSource: second, output, mode: process.env.ZRYNA_PORTABLE_REPLICA_MODE,
+});
 const vsix = join(output, 'zryna-0.5.0.vsix');
 run(process.execPath, ['scripts/package-editor.mjs', '--out', vsix]);
 const repeated = join(output, 'zryna-repeated.vsix');
@@ -47,12 +41,16 @@ const packaged = join(output, 'packaged');
 run(process.execPath, ['scripts/portable-setup/build.mjs', '--release', assets,
   '--cosign', cosign, '--server', binaries[0], '--vsix', vsix, '--output', packaged]);
 const receipt = JSON.parse(readFileSync(join(packaged, 'candidate-receipt.json')));
+if (receipt.serverSha256 !== serverReplicas[0]
+  || binaries.some((binary, index) => digest(binary) !== serverReplicas[index])) {
+  throw new Error('Server replica identity changed before handoff.');
+}
 const distribution = join(output, 'handoff');
 mkdirSync(distribution);
 copyFileSync(join(packaged, receipt.archive.filename), join(distribution, receipt.archive.filename));
 copyFileSync(join(packaged, 'candidate-receipt.json'), join(distribution, 'candidate-receipt.json'));
 writeFileSync(join(distribution, 'reproduction.json'), `${JSON.stringify({
-  sourceCommit: head, target, serverReplicas: binaries.map(digest), vsixReplicas: [digest(vsix), digest(repeated)],
+  sourceCommit: head, target, serverReplicas, vsixReplicas: [digest(vsix), digest(repeated)],
   status: 'review-candidate', productionAdmission: 'forbidden',
 }, null, 2)}\n`);
 console.log(distribution);

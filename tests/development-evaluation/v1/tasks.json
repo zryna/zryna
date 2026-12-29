@@ -1,0 +1,175 @@
+{
+  "format": "zryna.checkout-evaluation.v1",
+  "contextTokens": 1024,
+  "attemptsPerArm": 2,
+  "tasks": [
+    {
+      "id": "control-arithmetic",
+      "group": "control",
+      "kind": "edit",
+      "requirement": "Raise the score bonus by one.",
+      "entry": "main.zry",
+      "caller": "score",
+      "symbol": "bonus",
+      "sources": {
+        "main.zry": "export function score(value: i32): i32 { return bonus(value); }\nfunction bonus(value: i32): i32 { return value + 1; }\n"
+      },
+      "candidates": [
+        "main.zry"
+      ],
+      "edit": {
+        "before": "return value + 1;",
+        "after": "return value + 2;"
+      },
+      "output": "main.zry",
+      "values": [
+        [
+          0,
+          2
+        ],
+        [
+          -3,
+          -1
+        ]
+      ]
+    },
+    {
+      "id": "held-out-alias",
+      "group": "held-out",
+      "kind": "edit",
+      "requirement": "Change the adjustment used by score from adding one to adding four. Preserve the unrelated local adjustment.",
+      "entry": "main.zry",
+      "caller": "score",
+      "symbol": "adjust",
+      "sources": {
+        "main.zry": "import { adjust as fromRates } from \"./rates.zry\";\nexport function score(value: i32): i32 { return fromRates(value); }\nexport function local(value: i32): i32 { return adjust(value); }\nfunction adjust(value: i32): i32 { return value + 1; }\n",
+        "rates.zry": "export function adjust(value: i32): i32 { return value + 1; }\n"
+      },
+      "candidates": [
+        "main.zry",
+        "rates.zry"
+      ],
+      "edit": {
+        "before": "return value + 1;",
+        "after": "return value + 4;"
+      },
+      "output": "main.zry",
+      "values": [
+        [
+          -3,
+          1
+        ],
+        [
+          5,
+          9
+        ]
+      ],
+      "preserve": [
+        [
+          0,
+          1
+        ],
+        [
+          4,
+          5
+        ]
+      ]
+    },
+    {
+      "id": "held-out-new",
+      "group": "held-out",
+      "kind": "new-program",
+      "requirement": "Create a separate entrypoint called result.zry. Its score must reuse the existing scale helper and add one.",
+      "entry": "main.zry",
+      "caller": "reference",
+      "symbol": "scale",
+      "sources": {
+        "main.zry": "export function reference(value: i32): i32 { return scale(value); }\nexport function scale(value: i32): i32 { return value * 2; }\n"
+      },
+      "candidates": [
+        "main.zry"
+      ],
+      "create": "import { scale } from \"./MODULE_PATH\";\nexport function score(value: i32): i32 { return scale(value) + 1; }\n",
+      "output": "result.zry",
+      "values": [
+        [
+          -2,
+          -3
+        ],
+        [
+          3,
+          7
+        ]
+      ],
+      "interruptFirst": true
+    },
+    {
+      "id": "held-out-diagnosis",
+      "group": "held-out",
+      "kind": "diagnosis",
+      "requirement": "Diagnose the unresolved callable and repair score to use the declared adjustment.",
+      "entry": "main.zry",
+      "caller": "score",
+      "symbol": "unknown",
+      "sources": {
+        "main.zry": "export function score(value: i32): i32 { return unknown(value); }\nfunction adjust(value: i32): i32 { return value - 2; }\n"
+      },
+      "candidates": [
+        "main.zry"
+      ],
+      "edit": {
+        "before": "return unknown(value);",
+        "after": "return adjust(value);"
+      },
+      "output": "main.zry",
+      "values": [
+        [
+          0,
+          -2
+        ],
+        [
+          7,
+          5
+        ]
+      ],
+      "diagnostic": "ZRYNA-M2012"
+    },
+    {
+      "id": "held-out-cross-file",
+      "group": "held-out",
+      "kind": "cross-file",
+      "requirement": "Change the shared adjust helper to triple its input and independently raise score's offset from one to three.",
+      "entry": "main.zry",
+      "caller": "score",
+      "symbol": "adjust",
+      "sources": {
+        "main.zry": "import { adjust as active } from \"./math.zry\";\nexport function score(value: i32): i32 { return active(value) + 1; }\n",
+        "math.zry": "export function adjust(value: i32): i32 { return value * 2; }\n"
+      },
+      "candidates": [
+        "math.zry"
+      ],
+      "edit": {
+        "before": "return value * 2;",
+        "after": "return value * 3;"
+      },
+      "followup": {
+        "path": "main.zry",
+        "before": "return active(value) + 1;",
+        "after": "return active(value) + 3;"
+      },
+      "output": "main.zry",
+      "values": [
+        [
+          0,
+          3
+        ],
+        [
+          2,
+          9
+        ]
+      ],
+      "concurrentFirst": "math.zry"
+    }
+  ]
+}

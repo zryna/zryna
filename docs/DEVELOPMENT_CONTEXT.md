@@ -36,6 +36,55 @@ comments and unrelated definitions. Confirm references and coverage before editi
 The [architecture gate](STRICT_WORKSPACE.md) checks the actual build graph.
 Work from stable, trusted files and repeat a read if another editor changed the checkout.
 
+## Compact lexical discovery
+
+```sh
+node scripts/dev.mjs context semantic_context --compact --tokens 256
+node scripts/dev.mjs context crates/zryna-driver/examples/semantic_context.rs:15 --around 3 --tokens 800
+node scripts/dev.mjs context crates/zryna-driver/examples/semantic_context.rs:15 --tokens 800
+```
+
+The first command finds a source, test and Markdown hit on this checkout. Compact mode
+prioritizes the first available hit of each kind, then the remaining ranked hits. It strips
+row hashes and the owner graph edges. The second command opens the source around the hit
+in full mode. The third uses full mode to include `focus` with direct `uses` and
+`usedBy` edges for the first hit's owner when registered and within budget. Compact mode defaults
+to 256 estimated tokens and cannot be combined with `--evidence`, `--around` or `--delta`.
+For another page, repeat the same options with `--offset NEXT --revision HASH` using
+`next` and `revision` from the response. All context matches are lexical and require review.
+
+## Navigation by work area
+
+Use these starting points alongside the [navigation map](CODE_NAVIGATION.md).
+Each row links an implementation, nearby evidence and a guide.
+
+| Area | Source | Tests | Guide |
+| --- | --- | --- | --- |
+| #609–610 semantic queries | [example](../crates/zryna-driver/examples/semantic_context.rs) | [queries](../tests/development-semantic.test.mjs) | [queries](SEMANTIC_QUERIES.md), [profiles](SEMANTIC_PROFILES.md) |
+| #611 context | [context](../scripts/dev/context.mjs) | [context](../tests/development-context.test.mjs) | [this guide](DEVELOPMENT_CONTEXT.md) |
+| #612–613 sessions and checks | [session](../crates/zryna-driver/src/diagnostic_sessions/native_checks.rs) | [incremental](../crates/zryna-driver/examples/incremental_check/tests.rs) | [sessions](NATIVE_CHECK_SESSIONS.md), [incremental](INCREMENTAL_CHECKS.md) |
+| #614 development loop | [loop](../scripts/development-loop.mjs) | [checks](../tests/development-checks.test.mjs) | [release loop](DEVELOPMENT_RELEASE_LOOP.md) |
+| #615 corrections | [client](../scripts/dev/diagnostic-fix.mjs) | [fixes](../tests/development-diagnostic-fix.test.mjs) | [fixes](DIAGNOSTIC_FIXES.md) |
+| #616–617 contracts | [checker](../crates/zryna-semantics/src/bounded_contracts/mod.rs) | [arithmetic](../crates/zryna-semantics/src/bounded_contracts/tests.rs) | [migration](CHECKED_CONTRACTS_MIGRATION.md), [checker](BOUNDED_ARITHMETIC_CHECKER.md) |
+| #618 task previews | [client](../scripts/dev/task.mjs) | [tasks](../tests/development-task.test.mjs) | [previews](TASK_PREVIEWS.md) |
+| #619 project updates | [client](../scripts/dev/local-project.mjs) | [projects](../tests/development-local-project.test.mjs) | [walkthrough](LOCAL_PROJECT_WALKTHROUGH.md) |
+| #620 browser boundary | [engine](../examples/typed-web/engine.mjs) | [browser](../tests/development-typed-web-browser.test.mjs) | [example](../examples/typed-web/README.md) |
+| #621–622 evaluation and proposals | [evaluation](../scripts/dev/evaluation.mjs), [proposals](../scripts/local-performance-proposal.mjs) | [evaluation](../tests/development-evaluation.test.mjs), [proposals](../tests/local-performance-proposal.test.mjs) | [evaluation](DEVELOPMENT_EVALUATION.md), [proposals](LOCAL_PERFORMANCE_PROPOSALS.md) |
+| #418 stability evidence | [registry reader](../scripts/stability-gates/registry.mjs) | [coverage](../tests/stability-contract-coverage-v2.test.mjs) | [evidence](STABILITY_EVIDENCE_PREPARATION.md) |
+
+### Find a proposed migration rule
+
+Run `node scripts/dev.mjs contract` for the reviewed contract IDs. Supply an exact authority,
+fixture or owner path such as `docs/CLI.md` to narrow the list. Use
+`node scripts/dev.mjs contract m2-control-flow-modules` for the proposed rule, references
+and proof owners. Append `--proof 0` to an ID query for exact fixture paths and test
+references. Follow `next` as the next offset until it is null. Each pair gives a zero-based
+field path and its value. The roots `inputs` and `owners` refer to that rule's proof inputs
+and owner records. Commands are data only. Each reply stays within 256 estimated tokens.
+This reads the pinned
+[planning index](../tests/stability-contract-coverage-v2.json). It does not inspect live
+materials, run tests or qualify a release. Owner labels can be descriptions.
+
 ## Query verified calls
 
 From the selected trusted checkout root, run this read-only Rust example with the pinned

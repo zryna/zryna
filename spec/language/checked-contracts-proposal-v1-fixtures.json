@@ -1,0 +1,311 @@
+{
+  "contract": "zryna.checked-contracts.draft.v1",
+  "status": "proposed",
+  "hostTargets": {
+    "linux": [
+      "javascript",
+      "webassembly",
+      "native"
+    ],
+    "win32": [
+      "javascript",
+      "webassembly"
+    ]
+  },
+  "legacyNativeWindowsRun": "ZRYNA-N4002",
+  "guardOrder": {
+    "entryBindings": {"permitted":"bool","zero":"i32"},
+    "resultType": "bool",
+    "requires": [
+      ["bool",true],
+      ["ref","permitted"],
+      ["eq",["div",["int",1],["ref","zero"]],["int",0]]
+    ],
+    "ensures": [
+      ["bool",true],
+      ["eq",["div",["int",1],["ref","zero"]],["int",0]],
+      ["ref","result"]
+    ],
+    "headers": [
+      {
+        "maxVisits": 1,
+        "bindings": {"inside":"bool"},
+        "expressions": [
+          ["bool",true],
+          ["ref","inside"],
+          ["eq",["div",["int",1],["ref","zero"]],["int",0]]
+        ]
+      }
+    ]
+  },
+  "legacy": [
+    {"profile":"default","registry":"tests/m1-conformance-v1.json","group":"cases","id":"maximum-plus-one-wraps","arguments":[2147483647,1],"value":-2147483648},
+    {"profile":"control-flow-v1","registry":"tests/m2-conformance-v1.json","group":"validCases","id":"subtract-wraps-minimum","arguments":[-2147483648,1],"value":2147483647},
+    {"profile":"control-flow-v1","registry":"tests/m2-conformance-v1.json","group":"validCases","id":"argument-order-is-positional","arguments":[20,22],"value":-2},
+    {"profile":"data-ownership-v1","registry":"tests/m3-conformance-v1.json","group":"valid","id":"pair-wrap","arguments":[2147483647,1],"value":2147483618},
+    {"profile":"bounded-generics-v1","registry":"tests/m7-generic-execution-scalar-replay/SOURCE_EXPECTED_FREEZE.json","group":"cases","id":"wrapping-neg","arguments":[-2147483648],"value":-2147483648}
+  ],
+  "cases": [
+    {
+      "id": "withdrawal-entry",
+      "kind": "requires",
+      "bindings": {"balance":"i32@cent-usd","amount":"i32@cent-usd"},
+      "expression": ["and",["ge",["ref","balance"],["int",0,"cent-usd"]],["and",["ge",["ref","amount"],["int",0,"cent-usd"]],["le",["ref","amount"],["ref","balance"]]]],
+      "source": "// café\nrequires ((balance >= 0@cent-usd) && ((amount >= 0@cent-usd) && (amount <= balance)))",
+      "observations": [
+        {"input":{"balance":10,"amount":7},"pass":true},
+        {"input":{"balance":7,"amount":7},"pass":true},
+        {"input":{"balance":0,"amount":0},"pass":true},
+        {"input":{"balance":2147483647,"amount":0},"pass":true},
+        {"input":{"balance":7,"amount":8},"outcome":"zryna.trap.contract-precondition-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":18,"byte_end":94}},
+        {"input":{"balance":7,"amount":-1},"outcome":"zryna.trap.contract-precondition-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":18,"byte_end":94}}
+      ]
+    },
+    {
+      "id": "withdrawal-return",
+      "kind": "ensures",
+      "bindings": {"result":"i32@cent-usd"},
+      "expression": ["ge",["ref","result"],["int",0,"cent-usd"]],
+      "source": "// café\nensures (result >= 0@cent-usd)",
+      "observations": [
+        {"input":{"result":3},"pass":true},
+        {"input":{"result":0},"pass":true},
+        {"input":{"result":-3},"outcome":"zryna.trap.contract-postcondition-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":17,"byte_end":39}}
+      ]
+    },
+    {
+      "id": "invalid-divisor",
+      "kind": "requires",
+      "bindings": {"total":"i32@cent-usd","parts":"i32"},
+      "expression": ["ge",["div",["ref","total"],["ref","parts"]],["int",0,"cent-usd"]],
+      "source": "// café\nrequires ((total / parts) >= 0@cent-usd)",
+      "observations": [
+        {"input":{"total":10,"parts":2},"pass":true},
+        {"input":{"total":10,"parts":0},"outcome":"zryna.trap.contract-divide-by-zero-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":28,"byte_end":33}}
+      ]
+    },
+    {
+      "id": "explicit-divisor-domain",
+      "kind": "requires",
+      "bindings": {"total":"i32@cent-usd","parts":"i32"},
+      "expression": ["and",["ne",["ref","parts"],["int",0]],["ge",["div",["ref","total"],["ref","parts"]],["int",0,"cent-usd"]]],
+      "source": "// café\nrequires ((parts !== 0) && ((total / parts) >= 0@cent-usd))",
+      "observations": [
+        {"input":{"total":10,"parts":2},"pass":true,"visits":9},
+        {"input":{"total":10,"parts":0},"outcome":"zryna.trap.contract-precondition-v1","visits":4,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":18,"byte_end":68}}
+      ]
+    },
+    {
+      "id": "division-toward-zero",
+      "kind": "ensures",
+      "bindings": {"total":"i32@cent-usd","parts":"i32","want":"i32@cent-usd"},
+      "expression": ["eq",["div",["ref","total"],["ref","parts"]],["ref","want"]],
+      "source": "// café\nensures ((total / parts) === want)",
+      "observations": [
+        {"input":{"total":-7,"parts":3,"want":-2},"pass":true},
+        {"input":{"total":7,"parts":-3,"want":-2},"pass":true},
+        {"input":{"total":-7,"parts":-3,"want":2},"pass":true},
+        {"input":{"total":-2147483648,"parts":1,"want":-2147483648},"pass":true},
+        {"input":{"total":-2147483648,"parts":-1,"want":0},"outcome":"zryna.trap.contract-overflow-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":18,"byte_end":33}}
+      ]
+    },
+    {
+      "id": "incompatible-units",
+      "kind": "requires",
+      "bindings": {"cash":"i32@cent-usd","elapsed":"i32@second"},
+      "expression": ["ge",["ref","cash"],["ref","elapsed"]],
+      "source": "// café\nrequires (cash >= elapsed)",
+      "diagnostic": {"code":"ZRYNA-K1003","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":27,"byte_end":34},"severity":"error"}
+    },
+    {
+      "id": "tagged-divisor",
+      "kind": "requires",
+      "bindings": {"cash":"i32@cent-usd","elapsed":"i32@second"},
+      "expression": ["ge",["div",["ref","cash"],["ref","elapsed"]],["int",0,"cent-usd"]],
+      "source": "// café\nrequires ((cash / elapsed) >= 0@cent-usd)",
+      "diagnostic": {"code":"ZRYNA-K1003","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":27,"byte_end":34},"severity":"error"}
+    },
+    {
+      "id": "tagged-product",
+      "kind": "requires",
+      "bindings": {"cash":"i32@cent-usd","elapsed":"i32@second"},
+      "expression": ["ge",["mul",["ref","cash"],["ref","elapsed"]],["int",0,"cent-usd"]],
+      "source": "// café\nrequires ((cash * elapsed) >= 0@cent-usd)",
+      "diagnostic": {"code":"ZRYNA-K1003","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":27,"byte_end":34},"severity":"error"}
+    },
+    {
+      "id": "dimensionless-zero",
+      "kind": "requires",
+      "bindings": {"cash":"i32@cent-usd"},
+      "expression": ["ge",["ref","cash"],["int",0]],
+      "source": "// café\nrequires (cash >= 0)",
+      "diagnostic": {"code":"ZRYNA-K1003","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":27,"byte_end":28},"severity":"error"}
+    },
+    {
+      "id": "unitful-index",
+      "kind": "invariant",
+      "bindings": {"i":"i32@second"},
+      "expression": ["bounds",["ref","i"],["int",3]],
+      "source": "// café\ninvariant inBounds(i, 3)",
+      "diagnostic": {"code":"ZRYNA-K1003","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":28,"byte_end":29},"severity":"error"}
+    },
+    {
+      "id": "zero-length",
+      "kind": "invariant",
+      "bindings": {"i":"i32"},
+      "expression": ["bounds",["ref","i"],["int",0]],
+      "source": "// café\ninvariant inBounds(i, 0)",
+      "observations": [
+        {"input":{"i":0},"outcome":"zryna.trap.contract-invariant-v1","visits":3,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":33}}
+      ]
+    },
+    {
+      "id": "lower-and-upper-bounds",
+      "kind": "invariant",
+      "bindings": {"i":"i32"},
+      "expression": ["bounds",["ref","i"],["int",3]],
+      "source": "// café\ninvariant inBounds(i, 3)",
+      "observations": [
+        {"input":{"i":0},"pass":true,"visits":3},
+        {"input":{"i":2},"pass":true,"visits":3},
+        {"input":{"i":-1},"outcome":"zryna.trap.contract-invariant-v1","visits":3,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":33}},
+        {"input":{"i":3},"outcome":"zryna.trap.contract-invariant-v1","visits":3,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":33}}
+      ]
+    },
+    {
+      "id": "largest-layout-bound",
+      "kind": "invariant",
+      "bindings": {"i":"i32"},
+      "expression": ["bounds",["ref","i"],["int",2147483647]],
+      "source": "// café\ninvariant inBounds(i, 2147483647)",
+      "observations": [
+        {"input":{"i":2147483646},"pass":true},
+        {"input":{"i":2147483647},"outcome":"zryna.trap.contract-invariant-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":42}}
+      ]
+    },
+    {
+      "id": "invalid-length",
+      "kind": "invariant",
+      "bindings": {"i":"i32"},
+      "expression": ["bounds",["ref","i"],["int",-1]],
+      "source": "// café\ninvariant inBounds(i, -1)",
+      "diagnostic": {"code":"ZRYNA-K1002","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":31,"byte_end":33},"severity":"error"}
+    },
+    {
+      "id": "dynamic-layout-length",
+      "kind": "invariant",
+      "bindings": {"i":"i32","parts":"i32"},
+      "expression": ["bounds",["ref","i"],["ref","parts"]],
+      "source": "// café\ninvariant inBounds(i, parts)",
+      "diagnostic": {"code":"ZRYNA-K1002","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":31,"byte_end":36},"severity":"error"}
+    },
+    {
+      "id": "add-first-overflow",
+      "kind": "requires",
+      "bindings": {"x":"i32"},
+      "expression": ["ge",["add",["ref","x"],["int",1]],["ref","x"]],
+      "source": "// café\nrequires ((x + 1) >= x)",
+      "observations": [
+        {"input":{"x":2147483646},"pass":true},
+        {"input":{"x":2147483647},"outcome":"zryna.trap.contract-overflow-v1","visits":4,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":26}}
+      ]
+    },
+    {
+      "id": "subtract-underflow",
+      "kind": "requires",
+      "bindings": {"x":"i32"},
+      "expression": ["le",["sub",["ref","x"],["int",1]],["ref","x"]],
+      "source": "// café\nrequires ((x - 1) <= x)",
+      "observations": [
+        {"input":{"x":-2147483647},"pass":true},
+        {"input":{"x":-2147483648},"outcome":"zryna.trap.contract-overflow-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":26}}
+      ]
+    },
+    {
+      "id": "minimum-negation",
+      "kind": "requires",
+      "bindings": {"x":"i32"},
+      "expression": ["ge",["neg",["ref","x"]],["int",0]],
+      "source": "// café\nrequires ((-x) >= 0)",
+      "observations": [
+        {"input":{"x":-2147483647},"pass":true},
+        {"input":{"x":-2147483648},"outcome":"zryna.trap.contract-overflow-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":23}}
+      ]
+    },
+    {
+      "id": "product-uses-exact-arithmetic",
+      "kind": "requires",
+      "bindings": {"x":"i32"},
+      "expression": ["ge",["mul",["ref","x"],["ref","x"]],["int",0]],
+      "source": "// café\nrequires ((x * x) >= 0)",
+      "observations": [
+        {"input":{"x":46340},"pass":true},
+        {"input":{"x":46341},"outcome":"zryna.trap.contract-overflow-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":26}},
+        {"input":{"x":2147483647},"outcome":"zryna.trap.contract-overflow-v1","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":26}}
+      ]
+    },
+    {
+      "id": "out-of-range-literal",
+      "kind": "requires",
+      "bindings": {},
+      "expression": ["ge",["int",2147483648],["int",0]],
+      "source": "// café\nrequires (2147483648 >= 0)",
+      "diagnostic": {"code":"ZRYNA-K1002","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":29},"severity":"error"}
+    },
+    {
+      "id": "call-rejected",
+      "kind": "requires",
+      "bindings": {},
+      "expression": ["call","readBalance"],
+      "source": "// café\nrequires readBalance()",
+      "diagnostic": {"code":"ZRYNA-K1001","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":18,"byte_end":31},"severity":"error"}
+    },
+    {
+      "id": "entry-cannot-read-result",
+      "kind": "requires",
+      "bindings": {"result":"i32"},
+      "expression": ["ge",["ref","result"],["int",0]],
+      "source": "// café\nrequires (result >= 0)",
+      "diagnostic": {"code":"ZRYNA-K1001","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":25},"severity":"error"}
+    },
+    {
+      "id": "short-circuit-still-types-right",
+      "kind": "requires",
+      "bindings": {"cash":"i32@cent-usd"},
+      "expression": ["or",["bool",true],["ge",["ref","cash"],["int",0]]],
+      "source": "// café\nrequires (true || (cash >= 0))",
+      "diagnostic": {"code":"ZRYNA-K1003","location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":36,"byte_end":37},"severity":"error"}
+    },
+    {
+      "id": "short-circuit-or",
+      "kind": "requires",
+      "bindings": {"x":"i32"},
+      "expression": ["or",["bool",true],["ge",["add",["ref","x"],["int",1]],["ref","x"]]],
+      "source": "// café\nrequires (true || ((x + 1) >= x))",
+      "observations": [
+        {"input":{"x":2147483647},"pass":true,"visits":2}
+      ]
+    },
+    {
+      "id": "left-failure-wins",
+      "kind": "requires",
+      "bindings": {"x":"i32","zero":"i32"},
+      "expression": ["eq",["add",["ref","x"],["int",1]],["div",["int",1],["ref","zero"]]],
+      "source": "// café\nrequires ((x + 1) === (1 / zero))",
+      "observations": [
+        {"input":{"x":2147483647,"zero":0},"outcome":"zryna.trap.contract-overflow-v1","visits":4,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":19,"byte_end":26}},
+        {"input":{"x":0,"zero":0},"outcome":"zryna.trap.contract-divide-by-zero-v1","visits":7,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":36,"byte_end":40}}
+      ]
+    },
+    {
+      "id": "operand-failure-beats-outer-operator",
+      "kind": "requires",
+      "bindings": {"zero":"i32"},
+      "expression": ["eq",["div",["div",["int",1],["ref","zero"]],["sub",["int",-2147483648],["int",1]]],["int",0]],
+      "source": "// café\nrequires (((1 / zero) / (-2147483648 - 1)) === 0)",
+      "observations": [
+        {"input":{"zero":0},"outcome":"zryna.trap.contract-divide-by-zero-v1","visits":5,"location":{"kind":"source","path":"fixtures/contracts.zry","byte_start":25,"byte_end":29}}
+      ]
+    }
+  ]
+}
