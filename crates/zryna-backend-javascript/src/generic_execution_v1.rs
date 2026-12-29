@@ -9,6 +9,9 @@ mod invocation;
 pub use invocation::{ValidatedInvocationArtifact, emit_invocation};
 mod flow;
 #[cfg(test)]
+#[path = "generic_execution_v1/loan_tests/source.rs"]
+mod loan_source;
+#[cfg(test)]
 mod loan_tests;
 mod operations;
 #[cfg(test)]

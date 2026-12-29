@@ -1,8 +1,7 @@
 //! Existing qualified source worlds, actual aggregate glue and immutable counter projection.
+use super::loan_source as catalogue;
 use super::{Context, runtime::accounting};
 use sha2::{Digest, Sha256};
-#[path = "loan_tests/source.rs"]
-mod catalogue;
 mod owner;
 #[path = "../../../zryna-driver/tests/generic_execution_v1_partial_static_source_seal/source.rs"]
 mod partial;

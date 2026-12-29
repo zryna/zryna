@@ -6,7 +6,7 @@ mod negatives;
 mod quotas;
 mod run;
 mod runtime_cases;
-mod source;
+use super::loan_source as source;
 mod source_controls;
 
 pub(super) fn catalogue(
