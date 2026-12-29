@@ -60,8 +60,9 @@ reaps the previous invocation through the compiler's bounded target lifecycle be
 start. Stop watch with Ctrl+C. A local client can opt into `--stdin-stop` and send `stop` followed
 by LF or close its input. Cancellation stops admission, drains any active invocation, and emits
 `cancelled` after the child completes. A failed start or typed invocation reports `restart-failed`
-and a later valid edit can recover. Unconfirmed compiler cleanup stops the loop. Temporary
-bundles are local, create-only, validated, and consumed by the example. The example supports
+and a later valid edit can recover. When compiler cleanup is unconfirmed, the loop stops and
+retains its private checkout and any remaining output. Temporary bundles from confirmed runs
+are local, create-only, validated, and consumed by the example. The example supports
 one-shot scalar exports. Long-lived services, connections, arbitrary capabilities and deployment
 require separate lifecycle owners.
 

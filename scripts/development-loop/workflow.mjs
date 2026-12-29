@@ -56,7 +56,7 @@ async function restart(staged, options, task, isCurrent, emit) {
     emit({ event: 'restarted', revision, results: run.response.results });
   } catch (error) {
     if (error.code === 'cleanup-unconfirmed') {
-      emit({ event: 'restart-stop-unconfirmed', revision });
+      if (attempted) emit({ event: 'restart-stop-unconfirmed', revision });
       throw error;
     }
     if (attempted) emit({ event: 'restart-stopped', revision, current: false });
@@ -92,6 +92,7 @@ export async function watch(root, options, emit, signal) {
       checked = await check.check(task.revision, task.snapshot);
       if (!current()) return;
     } catch (error) {
+      if (error.code === 'cleanup-unconfirmed') throw error;
       if (!loopStop.signal.aborted && revision === task.revision) {
         emit({ event: 'unavailable', revision: task.revision, error: error.message });
       }
@@ -151,7 +152,7 @@ export async function watch(root, options, emit, signal) {
     clearInterval(timer);
     signal.removeEventListener('abort', stop);
     await check.close();
-    staged?.close();
+    if (fatal?.code !== 'cleanup-unconfirmed') staged?.close();
   }
 }
 
