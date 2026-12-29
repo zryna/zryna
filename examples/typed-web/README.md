@@ -48,6 +48,8 @@ omits both component routes if either component file is absent from the prepared
 Select WebAssembly to see the fallback when the binary response is missing or the browser
 lacks WebAssembly. Redirects, invalid response headers, and substituted bytes display a
 validation error. A transport failure displays a kernel error. Select JavaScript to recover.
+The Wasm download and each worker request have separate five-second deadlines. The host discards
+results it observes at or after the deadline, even while the timeout callback is still queued.
 Close kernel terminates the worker and discards any pending result. Restart kernel starts a
 fresh worker.
 
@@ -84,7 +86,7 @@ $env:ZRYNA_TYPED_WEB_BROWSER = (Resolve-Path 'D:\private-test\browser').Path
 node --test tests/development-typed-web.test.mjs tests/development-typed-web-browser.test.mjs
 ```
 
-The expected result is six passing tests and zero skips. The browser test reports a skip
+The expected result is nine passing tests and zero skips. The browser test reports a skip
 when both variables are unset. The built assets and local observations belong to this example.
 Development versus clean-build and release evidence remain separate
 [under #614](https://github.com/zryna/zryna/issues/614).

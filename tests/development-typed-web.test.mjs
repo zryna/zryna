@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openKernel } from '../examples/typed-web/engine.mjs';
 import {
-  componentLimit, parseI32, readComponent, validatePair,
+  componentLimit, deadlineMs, parseI32, readComponent, validatePair,
 } from '../examples/typed-web/protocol.mjs';
 
 test('the example admits only exact signed i32 conversions', () => {
@@ -66,9 +66,11 @@ function mockWorker(t, reply) {
 
     postMessage(request) {
       this.requests.push(request);
-      queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
-        data: { id: request.id, result: reply(request) },
-      })));
+      if (reply) queueMicrotask(() => this.deliver(request.id, reply(request)));
+    }
+
+    deliver(id, result) {
+      this.dispatchEvent(new MessageEvent('message', { data: { id, result } }));
     }
 
     terminate() { this.terminations++; }
@@ -148,4 +150,94 @@ test('validated replies preserve Wasm startup, typed errors and JavaScript fallb
       available ? ['webassembly'] : ['webassembly', 'javascript']);
     available = false;
   }
+});
+
+test('worker replies observed at their deadline close startup and running kernels', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const workers = mockWorker(t);
+  const starting = openKernel('javascript');
+  t.after(() => starting.close());
+  const first = workers[0];
+  now += deadlineMs;
+  first.deliver(first.requests[0].id, initialized('javascript'));
+  assert.deepEqual(await starting.ready, { ok: false, code: 'deadline' });
+  assert.equal(first.terminations, 1);
+
+  const running = openKernel('javascript');
+  t.after(() => running.close());
+  const second = workers[1];
+  second.deliver(second.requests[0].id, initialized('javascript'));
+  assert.equal((await running.ready).ok, true);
+  const call = running.run(20, 22);
+  await Promise.resolve();
+  assert.equal(second.requests.at(-1).operation, 'run');
+  now += deadlineMs + 1;
+  second.deliver(second.requests.at(-1).id, { ok: true, value: 42, computeMs: 0 });
+  assert.deepEqual(await call, { ok: false, code: 'deadline' });
+  assert.equal(second.terminations, 1);
+});
+
+test('late Wasm downloads cannot launch a worker or fall back', async t => {
+  let now = 0;
+  let response;
+  let signal;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    signal = options.signal;
+    now += deadlineMs;
+    return response;
+  });
+  const workers = mockWorker(t, ({ backend }) => initialized(backend));
+  for (const asset of [
+    new Response(new Uint8Array([1]), { headers: { 'content-type': 'application/wasm', 'content-length': '1' } }),
+    new Response(null, { status: 404 }),
+  ]) {
+    response = asset;
+    const kernel = openKernel('webassembly');
+    t.after(() => kernel.close());
+    assert.deepEqual(await kernel.ready, { ok: false, code: 'deadline' });
+    assert(signal.aborted);
+  }
+  assert.equal(workers.length, 0);
+});
+
+test('out-of-order replies and retired workers cannot settle a newer request', async t => {
+  const workers = mockWorker(t);
+  const oldKernel = openKernel('javascript');
+  t.after(() => oldKernel.close());
+  const old = workers[0];
+  old.deliver(old.requests[0].id, initialized('javascript'));
+  await oldKernel.ready;
+
+  const answer = oldKernel.run(20, 22);
+  await Promise.resolve();
+  const id = old.requests.at(-1).id;
+  old.deliver(id - 1, undefined);
+  old.deliver(id + 1, { ok: true, value: 0, computeMs: 0 });
+  assert.deepEqual(await oldKernel.run(1, 2), { ok: false, code: 'busy' });
+  old.deliver(id, { ok: true, value: 42, computeMs: 0 });
+  assert.deepEqual(await answer, { ok: true, value: 42, computeMs: 0 });
+
+  const cancelled = oldKernel.run(6, 7);
+  await Promise.resolve();
+  oldKernel.close();
+  assert.deepEqual(await cancelled, { ok: false, code: 'closed' });
+  assert.equal(old.terminations, 1);
+
+  const replacement = openKernel('javascript');
+  t.after(() => replacement.close());
+  const replacementId = workers[1].requests[0].id;
+  old.deliver(replacementId, undefined);
+  workers[1].deliver(replacementId, initialized('javascript'));
+  assert.equal((await replacement.ready).ok, true);
+  assert.equal(workers[1].terminations, 0);
+
+  const closing = openKernel('javascript');
+  t.after(() => closing.close());
+  const last = workers[2];
+  last.deliver(last.requests[0].id, initialized('javascript'));
+  closing.close();
+  assert.deepEqual(await closing.ready, { ok: false, code: 'closed' });
+  assert.equal(last.terminations, 1);
 });

@@ -31,7 +31,7 @@ export function openKernel(preferred) {
     if (pending) return Promise.resolve(fail('busy'));
     return new Promise(resolve => {
       const id = ++sequence;
-      pending = { id, operation, backend: fields.backend, resolve,
+      pending = { id, operation, backend: fields.backend, resolve, expiresAt: performance.now() + deadlineMs,
         timeout: setTimeout(() => stop('deadline'), deadlineMs) };
       try {
         worker.postMessage({ id, operation, ...fields }, transfer);
@@ -63,6 +63,10 @@ export function openKernel(preferred) {
       }
       if (closed) return fail(closeReason);
       downloadMs = performance.now() - started;
+      if (downloadMs >= deadlineMs) {
+        stop('deadline');
+        return fail('deadline');
+      }
       if (asset.ok) bytes = asset.bytes;
       else if (asset.code === 'backend-unavailable') {
         backend = 'javascript';
@@ -77,6 +81,11 @@ export function openKernel(preferred) {
     }
     worker.addEventListener('message', ({ data }) => {
       if (!pending || data?.id !== pending.id) return;
+      // A queued timer may run after this message on a busy host thread.
+      if (performance.now() >= pending.expiresAt) {
+        stop('deadline');
+        return;
+      }
       const result = readWorkerResult(data.result, pending.operation, pending.backend);
       if (result) finish(result);
       else stop('backend-failed');
@@ -88,6 +97,7 @@ export function openKernel(preferred) {
       fallback = true;
       start = await ask('initialize', { backend: 'javascript' }, []);
     }
+    if (closed) return fail(closeReason);
     if (!start.ok) {
       stop(start.code);
       return start;
