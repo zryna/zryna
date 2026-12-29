@@ -91,6 +91,11 @@ impl<'root> NativeSourceSnapshot<'root> {
     /// # Errors
     /// Rejects source substitution, parser defects, omitted imports and versioned syntax failure.
     pub fn verify_v3(self) -> Result<NativeModuleSnapshot<'root>, ModuleClosureError> {
+        let closure = self.verify_v3_closure()?;
+        Ok(NativeModuleSnapshot { source: self, closure })
+    }
+
+    pub(crate) fn verify_v3_closure(&self) -> Result<VerifiedModuleClosure, ModuleClosureError> {
         self.revalidate()?;
         let lexed = native_lexer::lex(&self.sources)
             .map_err(|error| ModuleClosureError::Rejected(vec![error.diagnostic().clone()]))?;
@@ -106,15 +111,14 @@ impl<'root> NativeSourceSnapshot<'root> {
             ));
         }
         self.revalidate()?;
-        let closure = VerifiedModuleClosure {
+        Ok(VerifiedModuleClosure {
             entrypoint: self.entrypoint.clone(),
             sources: self.sources.clone(),
             syntax,
             modules: self.modules.clone(),
             edges: self.edges.clone(),
             graph_sha256: self.graph_v3,
-        };
-        Ok(NativeModuleSnapshot { source: self, closure })
+        })
     }
 
     /// Authenticates complete native M3 syntax and the presealed canonical ownership graph.

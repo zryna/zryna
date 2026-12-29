@@ -49,7 +49,10 @@ test('unknown-extra-and-duplicate-row', () => {
 });
 test('changed-authority-or-fixture', () => {
   const document = pristine();
-  for (const path of ['docs/CLI.md', 'examples/universal/add.zry']) {
+  for (const path of [
+    'docs/CLI.md', 'examples/universal/add.zry',
+    'docs/ARCHITECTURE.md', 'apps/zryna-language-server/tests/process.rs',
+  ]) {
     assert.throws(() => checkDeclaredMaterials(document, name => {
       const original = bytes(name);
       if (name !== path) return original;

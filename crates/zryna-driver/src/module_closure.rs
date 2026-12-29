@@ -653,7 +653,7 @@ fn register_portable_path(
 }
 
 #[allow(clippy::case_sensitive_file_extension_comparisons)]
-fn has_exact_zry_extension(value: &str) -> bool {
+pub(crate) fn has_exact_zry_extension(value: &str) -> bool {
     value.ends_with(".zry")
 }
 

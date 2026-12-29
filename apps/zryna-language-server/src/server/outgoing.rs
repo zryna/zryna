@@ -18,15 +18,21 @@ pub struct Outgoing {
     value: Value,
     completion: Option<String>,
     formatting_revision: Option<(DiagnosticRevision, Instant)>,
+    native_revision: Option<u64>,
 }
 
 impl Outgoing {
     pub(super) fn untracked(value: Value) -> Self {
-        Self { value, completion: None, formatting_revision: None }
+        Self { value, completion: None, formatting_revision: None, native_revision: None }
     }
 
     pub(super) fn tracked(value: Value, request_id: String) -> Self {
-        Self { value, completion: Some(request_id), formatting_revision: None }
+        Self {
+            value,
+            completion: Some(request_id),
+            formatting_revision: None,
+            native_revision: None,
+        }
     }
 
     pub(super) fn formatting(
@@ -35,7 +41,16 @@ impl Outgoing {
         revision: DiagnosticRevision,
         started: Instant,
     ) -> Self {
-        Self { value, completion: Some(request_id), formatting_revision: Some((revision, started)) }
+        Self {
+            value,
+            completion: Some(request_id),
+            formatting_revision: Some((revision, started)),
+            native_revision: None,
+        }
+    }
+
+    pub(super) fn native(value: Value, revision: u64) -> Self {
+        Self { value, completion: None, formatting_revision: None, native_revision: Some(revision) }
     }
 
     /// Returns the JSON-RPC value that will be framed on the connection.
@@ -68,17 +83,22 @@ impl<Compiler: RevisionCompiler> Server<Compiler> {
         if !self.outstanding.reserve(request_id.clone()) {
             return vec![Outgoing::untracked(protocol::invalid_request())];
         }
+        let was_shutting_down = self.shutting_down;
         let mut values = self.handle(message);
-        match values.len() {
-            0 => Vec::new(),
-            1 => values
-                .pop()
-                .map(|value| vec![Outgoing::tracked(value, request_id)])
-                .unwrap_or_default(),
-            _ => {
-                vec![Outgoing::tracked(protocol::error(None, -32603, "Internal error"), request_id)]
-            }
+        let mut output = if self.shutting_down && !was_shutting_down {
+            self.finish_native()
+        } else {
+            Vec::new()
+        };
+        match values.pop() {
+            Some(value) if values.is_empty() => output.push(Outgoing::tracked(value, request_id)),
+            Some(_) => output.push(Outgoing::tracked(
+                protocol::error(None, -32603, "Internal error"),
+                request_id,
+            )),
+            None => {}
         }
+        output
     }
 
     /// Finishes all admitted definition requests after queued cancellation or edits were observed.
@@ -99,6 +119,7 @@ impl<Compiler: RevisionCompiler> Server<Compiler> {
             ));
         }
         output.extend(self.finish_formatting());
+        output.extend(self.finish_native());
         output
     }
 
@@ -113,6 +134,11 @@ impl<Compiler: RevisionCompiler> Server<Compiler> {
         output: &mut impl Write,
         mut outgoing: Outgoing,
     ) -> Result<(), String> {
+        if let Some(revision) = outgoing.native_revision
+            && self.native.as_ref().is_none_or(|native| !native.is_visible(revision))
+        {
+            return Ok(());
+        }
         if outgoing
             .completion
             .as_ref()

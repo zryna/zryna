@@ -16,6 +16,7 @@ pub(super) enum AnalysisProfile {
     Scalar,
     ControlFlow,
     DataOwnership,
+    NativeCheck,
 }
 
 #[derive(Deserialize)]
@@ -50,16 +51,17 @@ impl AnalysisProfile {
     const fn analysis_capability(self) -> &'static str {
         match self {
             Self::Scalar => "scalar-v2",
-            Self::ControlFlow => "control-flow-v1",
+            Self::ControlFlow | Self::NativeCheck => "control-flow-v1",
             Self::DataOwnership => "data-ownership-v1",
         }
     }
 
-    const fn formatting_capability(self) -> &'static str {
+    const fn formatting_capability(self) -> Option<&'static str> {
         match self {
-            Self::Scalar => "scalar-format-v1",
-            Self::ControlFlow => "control-flow-format-v1",
-            Self::DataOwnership => "data-ownership-format-v1",
+            Self::Scalar => Some("scalar-format-v1"),
+            Self::ControlFlow => Some("control-flow-format-v1"),
+            Self::DataOwnership => Some("data-ownership-format-v1"),
+            Self::NativeCheck => None,
         }
     }
 }
@@ -80,13 +82,19 @@ impl<Compiler: RevisionCompiler> Server<Compiler> {
         let Some(params) = decode_params::<InitializeParams>(message.params) else {
             return vec![protocol::invalid_params(Some(id))];
         };
-        let (Some(root_uri), Some(profile)) = (
+        let (Some(root_uri), Some(mut profile)) = (
             normalize_root_uri(&params.root_uri),
             AnalysisProfile::from_options(params.initialization_options),
         ) else {
             return vec![protocol::invalid_params(Some(id))];
         };
-        if profile == AnalysisProfile::DataOwnership {
+        if self.native.is_some() {
+            if profile == AnalysisProfile::DataOwnership {
+                return vec![protocol::invalid_params(Some(id))];
+            }
+            profile = AnalysisProfile::NativeCheck;
+        }
+        if matches!(profile, AnalysisProfile::DataOwnership | AnalysisProfile::NativeCheck) {
             let Some(path) = root_path_from_uri(&root_uri) else {
                 return vec![protocol::invalid_params(Some(id))];
             };
@@ -94,7 +102,7 @@ impl<Compiler: RevisionCompiler> Server<Compiler> {
                 .root_path
                 .as_ref()
                 .is_some_and(|configured| same_trusted_root(configured, &path))
-                || self.source_root.is_none()
+                || (self.native.is_none() && self.source_root.is_none())
             {
                 return vec![protocol::invalid_params(Some(id))];
             }
@@ -105,22 +113,26 @@ impl<Compiler: RevisionCompiler> Server<Compiler> {
         self.root_uri = Some(root_uri);
         self.profile = profile;
         self.initialized = true;
-        vec![protocol::response(
-            id,
-            &json!({
-                "capabilities": {
-                    "positionEncoding": self.encoding.as_str(),
-                    "textDocumentSync": {"openClose":true,"change":1},
-                    "definitionProvider": profile == AnalysisProfile::Scalar,
-                    "documentFormattingProvider": true,
-                    "documentRangeFormattingProvider": true,
-                    "experimental": {"zrynaAnalysisProfile":profile.analysis_capability(),
-                        "zrynaFormattingProfile":profile.formatting_capability(),
-                        "zrynaInstallationProfile":"portable-setup-v1",
-                        "zrynaSourceCommit":option_env!("ZRYNA_TOOLING_SOURCE_COMMIT")}
-                },
-                "serverInfo": {"name":"zryna-language-server","version":env!("CARGO_PKG_VERSION")}
-            }),
-        )]
+        let native = profile == AnalysisProfile::NativeCheck;
+        let mut result = json!({
+            "capabilities": {
+                "positionEncoding": self.encoding.as_str(),
+                "textDocumentSync": {"openClose":true,"change":1},
+                "definitionProvider": profile == AnalysisProfile::Scalar,
+                "documentFormattingProvider": !native,
+                "documentRangeFormattingProvider": !native,
+                "experimental": {"zrynaAnalysisProfile":profile.analysis_capability(),
+                    "zrynaFormattingProfile":profile.formatting_capability(),
+                    "zrynaInstallationProfile":"portable-setup-v1",
+                    "zrynaSourceCommit":option_env!("ZRYNA_TOOLING_SOURCE_COMMIT")}
+            },
+            "serverInfo": {"name":"zryna-language-server","version":env!("CARGO_PKG_VERSION")}
+        });
+        if native {
+            let experimental = &mut result["capabilities"]["experimental"];
+            experimental["zrynaSavedCheck"] = json!("zryna.native-check.v1");
+            experimental["zrynaInstallationProfile"] = Value::Null;
+        }
+        vec![protocol::response(id, &result)]
     }
 }
