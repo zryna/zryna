@@ -215,7 +215,12 @@ function fixtureGit(directory, ...args) {
 }
 
 test('two fresh clean checkouts have identical builds and typed target observations', async t => {
-  const parent = realpathSync(tmpdir());
+  const scratch = tmpdir();
+  const parent = checkedPath(scratch, true);
+  if (process.platform === 'win32') {
+    const alias = scratch.replace(/^[A-Z]:/i, drive => drive.toLowerCase());
+    assert.equal(checkedPath(alias, true), realpathSync.native(scratch));
+  }
   const temp = mkdtempSync(join(parent, 'devloop-comparison-'));
   const worktrees = [];
   let verified = false;
@@ -238,6 +243,7 @@ test('two fresh clean checkouts have identical builds and typed target observati
     // Let Git refresh the new index before the independent read-only checks.
     assert.equal(fixtureGit(worktree, 'status', '--porcelain=v1', '--untracked-files=all'), '');
   }
+  assert.throws(() => checkoutIdentity(join(worktrees[0], 'tests')), /expected the root/);
   const unexpected = join(worktrees[1], 'untracked-comparison-input.txt');
   writeFileSync(unexpected, 'unexpected', { flag: 'wx' });
   assert.throws(() => checkoutIdentity(worktrees[1]), /requires a clean checkout/);

@@ -20,7 +20,8 @@ export function portable(path) {
 
 export function checkedPath(path, directory = false) {
   if (!isAbsolute(path)) throw new Error('an absolute local path is required');
-  const actual = realpathSync(path);
+  // Resolve Windows directory aliases before comparing the two checkout roots.
+  const actual = directory ? realpathSync.native(path) : realpathSync(path);
   const metadata = lstatSync(actual);
   if (!(directory ? metadata.isDirectory() : metadata.isFile())) throw new Error('invalid local path');
   return actual;
@@ -34,7 +35,7 @@ function git(root, ...args) {
 }
 
 export function checkoutIdentity(root) {
-  if (realpathSync(git(root, 'rev-parse', '--show-toplevel').trim()) !== root) {
+  if (realpathSync.native(git(root, 'rev-parse', '--show-toplevel').trim()) !== root) {
     throw new Error('expected the root of a Git checkout');
   }
   if (git(root, 'status', '--porcelain=v1', '--untracked-files=all') !== '') {
@@ -144,7 +145,7 @@ export function removeOwned(parent, path) {
 }
 
 export function privateCheckout(root, scope) {
-  const parent = realpathSync(tmpdir());
+  const parent = checkedPath(tmpdir(), true);
   const path = mkdtempSync(join(parent, 'zryna-loop-'));
   try {
     const tracked = git(root, 'ls-files', '--cached', '-z').split('\0').filter(Boolean);

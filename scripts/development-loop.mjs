@@ -1,4 +1,3 @@
-import { realpathSync } from 'node:fs';
 import { checkedPath, portable } from './development-loop/source.mjs';
 import { checkOnce, compare, watch } from './development-loop/workflow.mjs';
 
@@ -74,7 +73,7 @@ async function main() {
     throw new Error('development loop supports x86-64 Linux and Windows');
   }
   const { mode, options } = parse(process.argv.slice(2));
-  const root = realpathSync(process.cwd());
+  const root = checkedPath(process.cwd(), true);
   const emit = record => process.stdout.write(JSON.stringify(record) + '\n');
   const cancellation = new AbortController();
   const stop = () => cancellation.abort();
