@@ -117,16 +117,27 @@ fn case_sources(case: &Value) -> Vec<SourceFileInput> {
 }
 
 // These pairs share only their exact input. Each protocol retains its own expected response.
-const SHARED_INPUTS: [&str; 10] = [
+const SHARED_INPUTS: [&str; 21] = [
+    "binary-depth-before-invalid-call-arity",
     "call-argument-depth-before-inventory",
+    "call-arity-before-later-depth",
     "call-count-before-first-child-depth",
     "call-depth-before-inventory-1024",
     "call-depth-before-inventory-8193",
+    "depth-before-inventory-addition-1024",
     "depth-before-inventory-addition-8193",
+    "depth-before-inventory-multiplication-1024",
     "depth-before-inventory-multiplication-8193",
     "depth-before-prior-arena",
+    "depth-true-127",
+    "depth-true-128",
+    "depth-true-129",
     "earlier-file-budget-before-later-parse",
+    "import-count-before-type-only-binding",
+    "literal-error-before-later-depth",
+    "parameter-count-before-annotation",
     "parse-before-function-first-extra",
+    "parse-before-parameter-first-extra",
     "prior-arena-before-depth",
 ];
 
