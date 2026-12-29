@@ -14,6 +14,7 @@ fn frozen_cases() -> Vec<Value> {
     .into_iter()
     .flat_map(|text| serde_json::from_str::<Vec<Value>>(text).expect("frozen corpus"))
     .collect::<Vec<_>>();
+    restore_shared_sources(&mut cases).expect("frozen v3/v4 sources");
     // One frozen response serves the two independently retained diagnostic-limit sources.
     let response = cases
         .iter()
@@ -113,4 +114,83 @@ fn case_sources(case: &Value) -> Vec<SourceFileInput> {
             text: case["text"].as_str().expect("case source").to_owned(),
         }]
     }
+}
+
+// These pairs share only their exact input. Each protocol retains its own expected response.
+const SHARED_INPUTS: [&str; 10] = [
+    "call-argument-depth-before-inventory",
+    "call-count-before-first-child-depth",
+    "call-depth-before-inventory-1024",
+    "call-depth-before-inventory-8193",
+    "depth-before-inventory-addition-8193",
+    "depth-before-inventory-multiplication-8193",
+    "depth-before-prior-arena",
+    "earlier-file-budget-before-later-parse",
+    "parse-before-function-first-extra",
+    "prior-arena-before-depth",
+];
+
+fn restore_shared_sources(cases: &mut [Value]) -> Result<(), &'static str> {
+    for name in SHARED_INPUTS {
+        let source_name = format!("v3-{name}");
+        let target_name = format!("v4-{name}");
+        let source =
+            cases.iter().find(|case| case["name"] == source_name).ok_or("missing v3 source")?;
+        if source["version"] != 3 || source.get("source_ref").is_some() {
+            return Err("invalid v3 source");
+        }
+        let (key, input) = match (source.get("text"), source.get("files")) {
+            (Some(text), None) if text.is_string() => ("text", text.clone()),
+            (None, Some(files)) if files.is_array() => ("files", files.clone()),
+            _ => return Err("invalid source shape"),
+        };
+        let target = cases
+            .iter_mut()
+            .find(|case| case["name"] == target_name)
+            .and_then(Value::as_object_mut)
+            .ok_or("missing v4 target")?;
+        if target.get("version") != Some(&json!(4))
+            || target.contains_key("text")
+            || target.contains_key("files")
+            || target.remove("source_ref") != Some(Value::String(source_name))
+        {
+            return Err("invalid v4 reference");
+        }
+        target.insert(key.into(), input);
+    }
+    if cases.iter().any(|case| case.get("source_ref").is_some()) {
+        return Err("unexpected source reference");
+    }
+    Ok(())
+}
+
+#[test]
+fn shared_inputs_reject_missing_ambiguous_or_unrelated_sources() {
+    let mut cases = Vec::new();
+    for name in SHARED_INPUTS {
+        let source = format!("v3-{name}");
+        cases.push(json!({"name":source, "version":3, "text":"example"}));
+        cases.push(json!({"name":format!("v4-{name}"), "version":4, "source_ref":source}));
+    }
+    let mut valid = cases.clone();
+    restore_shared_sources(&mut valid).expect("valid source references");
+    assert!(valid.iter().all(|case| case["text"] == "example"));
+    for (index, key, value) in [
+        (0, "name", json!("missing")),
+        (0, "version", json!(2)),
+        (0, "source_ref", json!("chained")),
+        (0, "files", json!([])),
+        (0, "text", Value::Null),
+        (1, "source_ref", cases[2]["name"].clone()),
+        (1, "source_ref", Value::Null),
+        (1, "version", json!(3)),
+        (1, "text", json!("duplicate")),
+        (1, "files", json!([])),
+    ] {
+        let mut invalid = cases.clone();
+        invalid[index][key] = value;
+        assert!(restore_shared_sources(&mut invalid).is_err(), "case {index} {key}");
+    }
+    cases.push(json!({"name":"unlisted", "source_ref":"other"}));
+    assert!(restore_shared_sources(&mut cases).is_err());
 }
