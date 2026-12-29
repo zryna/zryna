@@ -44,6 +44,35 @@ state the measurement method. Keep candidate and checkout results separate.
 | Checkout comparison | M3 data ownership | WebAssembly | `score(2, 3)` | `i32 65` | | | |
 | Optional supported Linux host | selected profile | native | documented example | same scalar result | | | |
 
+## Separate installed M3 editor observations
+
+After a matching handoff, use the saved-import example in the
+[editor exercise](PORTABLE_SETUP.md#editor-exercise) and select **M3 data ownership**
+in the isolated candidate editor profile. M3 Run remains unavailable. Keep these
+observations separate from the eight fixed setup rows and the checkout comparison.
+
+| Observation | Expected | Status | Observed result |
+| --- | --- | --- | --- |
+| Format M3 with a saved import | The editor uses saved `math.zry` within the trusted practice folder. A second Format Document request makes no edit. | | |
+| M3 diagnostics with a saved import | Record any diagnostic by code and location in the example. Record absence of diagnostics only if observed. | | |
+
+## Optional local rollback and removal observations
+
+Use [relocation, rollback and removal](PORTABLE_SETUP.md#relocation-rollback-and-removal)
+for the verified candidate. Record each step as `pass`, `fail`, `blocked`, or `not run`.
+If you have no previously verified setup and dedicated profile, record rollback as
+`not run`. Save your work and close the candidate editor normally before removal.
+Retain any outputs you want. Remove only the candidate installation and its
+dedicated profile. Keep the separate practice project untouched.
+
+| Observation | Expected | Status | Observed result |
+| --- | --- | --- | --- |
+| Reopen previous setup | The previous editor profile opens with its previously verified installation. Record the reviewed target and digests if available. | | |
+| Remove candidate setup | The candidate installation and its dedicated profile are removed. The separate practice project and any retained outputs remain accessible. | | |
+
+Record observations for this host and candidate only. The local report does not
+establish independent pilot acceptance, publisher authentication or publication.
+
 ## Findings and follow-up
 
 | Field | Value |

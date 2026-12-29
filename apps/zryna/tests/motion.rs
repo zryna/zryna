@@ -2,7 +2,7 @@
 #![forbid(unsafe_code)]
 
 use serde_json::{Value, json};
-use std::{fs, path::PathBuf, process::Command};
+use std::{env, fs, io::ErrorKind, path::PathBuf, process::Command, thread};
 
 #[path = "fixtures/cli_runtime.rs"]
 mod cli_runtime;
@@ -210,36 +210,77 @@ fn check_targets(
     let node = cli_runtime::node_executable();
     let native = cfg!(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"));
     let selections: &[&str] = if native { &["all"] } else { &["javascript", "webassembly"] };
-    for (index, (name, args, expected)) in checks.iter().enumerate() {
-        for &selection in selections {
-            let stem = format!("{prefix}_{}_{index}_{selection}", std::process::id());
-            let output = Command::new(env!("CARGO_BIN_EXE_zryna"))
-                .current_dir(&root)
-                .args(["run", source, "--profile", "control-flow-v1"])
-                .args(["--target", selection, "--name", &stem, "--export", name])
-                .args(args.iter().map(|arg| format!("--arg=i32:{arg}")))
-                .args(["--json", "--node"])
-                .arg(&node)
-                .output()
-                .expect("run the example");
-            assert!(output.status.success(), "{name}{args:?}: {output:?}");
-            let response: Value = serde_json::from_slice(&output.stdout).expect("CLI response");
-            assert_eq!(response["ok"], true);
-            assert_eq!(response["diagnostics"], json!([]));
-            let targets: &[&str] =
-                if native { &["javascript", "webassembly", "native"] } else { &[selection] };
-            let results: Vec<_> = targets
-                .iter()
-                .map(|target| {
-                    json!({
-                        "target": target,
-                        "outcome": {"kind": "returned", "value": expected}
+    let run_cases = |lane, lanes| {
+        for (index, (name, args, expected)) in checks.iter().enumerate().skip(lane).step_by(lanes) {
+            for &selection in selections {
+                let stem = format!("{prefix}_{}_{index}_{selection}", std::process::id());
+                let bundle = root.join(".zryna/out").join(format!("{stem}.run"));
+                assert!(
+                    bundle
+                        .symlink_metadata()
+                        .is_err_and(|error| error.kind() == ErrorKind::NotFound),
+                    "expected the example output path to be absent: {}",
+                    bundle.display()
+                );
+                let output = Command::new(env!("CARGO_BIN_EXE_zryna"))
+                    .current_dir(&root)
+                    .args(["run", source, "--profile", "control-flow-v1"])
+                    .args(["--target", selection, "--name", &stem, "--export", name])
+                    .args(args.iter().map(|arg| format!("--arg=i32:{arg}")))
+                    .args(["--json", "--node"])
+                    .arg(&node)
+                    .output()
+                    .expect("run the example");
+                assert!(output.status.success(), "{name}{args:?}: {output:?}");
+                // A successful CLI owns the create-only publication at this path.
+                let bundle = RunBundle(Some(bundle));
+                let response: Value = serde_json::from_slice(&output.stdout).expect("CLI response");
+                assert_eq!(response["ok"], true);
+                assert_eq!(response["diagnostics"], json!([]));
+                let targets: &[&str] =
+                    if native { &["javascript", "webassembly", "native"] } else { &[selection] };
+                let results: Vec<_> = targets
+                    .iter()
+                    .map(|target| {
+                        json!({
+                            "target": target,
+                            "outcome": {"kind": "returned", "value": expected}
+                        })
                     })
-                })
-                .collect();
-            assert_eq!(response["results"], json!(results), "{name}{args:?}");
-            fs::remove_dir_all(root.join(".zryna/out").join(format!("{stem}.run")))
-                .expect("remove the newly committed example output");
+                    .collect();
+                assert_eq!(response["results"], json!(results), "{name}{args:?}");
+                bundle.remove();
+            }
+        }
+    };
+
+    // M0 runs two suites at a time. A second lane can use another core while its peer waits on a CLI.
+    let serial_requested =
+        env::var("RUST_TEST_THREADS").is_ok_and(|threads| threads.parse::<usize>() == Ok(1));
+    if !serial_requested && thread::available_parallelism().is_ok_and(|cpus| cpus.get() >= 4) {
+        thread::scope(|scope| {
+            scope.spawn(|| run_cases(1, 2));
+            run_cases(0, 2);
+        });
+    } else {
+        run_cases(0, 1);
+    }
+}
+
+struct RunBundle(Option<PathBuf>);
+
+impl RunBundle {
+    fn remove(mut self) {
+        let path = self.0.as_ref().expect("owned example output");
+        fs::remove_dir_all(path).expect("remove the newly committed example output");
+        self.0 = None;
+    }
+}
+
+impl Drop for RunBundle {
+    fn drop(&mut self) {
+        if let Some(path) = &self.0 {
+            let _ = fs::remove_dir_all(path);
         }
     }
 }

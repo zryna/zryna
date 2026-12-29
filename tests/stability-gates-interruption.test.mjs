@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createInterruptionScope } from '../scripts/stability-gates/interruption.mjs';
 import { execute } from '../scripts/stability-gates/process.mjs';
 import { assessAttempt } from '../scripts/stability-gates/proof.mjs';
-import { git } from '../scripts/stability-gates/source.mjs';
+import { assertCollectorInterruption, prepareCollectorFixture } from './stability-gates-fixtures/collector.mjs';
 import { ownFixture } from './stability-gates-fixtures/owner.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -117,26 +116,7 @@ async function exerciseCollector(startupDelay = false) {
   const output = resolve(directory, 'evidence');
   const readyPath = resolve(directory, 'ready.json');
   const trace = resolve(directory, 'lifetime.jsonl');
-  mkdirSync(repository);
-  cpSync(resolve(root, 'rust-toolchain.toml'), resolve(repository, 'rust-toolchain.toml'));
-  cpSync(resolve(root, 'scripts/stability-gates'), resolve(repository, 'scripts/stability-gates'), { recursive: true });
-  mkdirSync(resolve(repository, 'tests'));
-  cpSync(resolve(root, 'tests/stability-gates-v1.json'), resolve(repository, 'tests/stability-gates-v1.json'));
-  const registry = JSON.parse(readFileSync(resolve(root, 'tests/stability-gates-v1.json'), 'utf8'));
-  for (const { authority } of registry.contracts) {
-    mkdirSync(resolve(repository, authority, '..'), { recursive: true });
-    cpSync(resolve(root, authority), resolve(repository, authority));
-  }
-  const contractFiles = ['diagnostics-protocol-v2.test.mjs', 'm2-manifest-contract.test.mjs',
-    'm3-public-docs.test.mjs', 'provider-conformance-v4.test.mjs', 'distribution-receipt-compatibility.test.mjs'];
-  for (const name of contractFiles) writeFileSync(resolve(repository, 'tests', name),
-    name === contractFiles[0] ? `import { spawn } from 'node:child_process';
-spawn(process.execPath, [${JSON.stringify(fixture)}, 'child', ${JSON.stringify(readyPath)}, '', '', 'true'], { stdio: 'inherit' });
-setInterval(() => {}, 1000);
-` : "import test from 'node:test'; test('synthetic fixture', () => {});\n");
-  git(repository, ['init', '--quiet']); git(repository, ['add', '.']);
-  git(repository, ['-c', 'user.name=Stability test', '-c', 'user.email=stability@example.invalid',
-    '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'synthetic interruption fixture']);
+  prepareCollectorFixture(repository, fixture, readyPath);
   const child = fork(fixture, ['collector', readyPath, output,
     pathToFileURL(resolve(repository, 'scripts/stability-gates/run.mjs')).href, String(startupDelay)],
   { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true,
@@ -171,25 +151,8 @@ setInterval(() => {}, 1000);
     else process.kill(child.pid, 'SIGTERM');
     const [code] = await owner.completion;
     assert.equal(code, 143, stderr);
-    const record = JSON.parse(readFileSync(resolve(output, 'interruption.json'), 'utf8'));
-    assert.equal(record.format, 'zryna.stability-interruption.v1');
-    assert.equal(record.status, 'interrupted'); assert.equal(record.closureStatus, 'blocked');
-    assert.equal(record.signal, 'SIGTERM');
-    assert.deepEqual(record.sourceAfter, record.source); assert.equal(record.sourceError, null);
-    assert.deepEqual(record.completedResults, []);
-    assert.equal(record.current.id, 'compatibility-contracts');
-    assert.equal(record.current.observations.length, 1);
-    const observation = record.current.observations[0];
-    assert.equal(observation.error, 'ECANCELED'); assert.equal(observation.signal, 'SIGTERM');
-    assert.equal(observation.exitCode, null);
-    assert(record.uncollectedGates.includes('compatibility-m1-portable'));
-    assert(!existsSync(resolve(output, 'receipt.json')));
+    assertCollectorInterruption(repository, output, 'SIGTERM');
     assert(!stdout.includes('[stability] compatibility-m1-portable'));
-    for (const log of [observation.stdout, observation.stderr]) {
-      const bytes = readFileSync(resolve(output, log.path));
-      assert.equal(bytes.length, log.size);
-      assert.equal(createHash('sha256').update(bytes).digest('hex'), log.sha256);
-    }
     assert(gone(owned.child)); assert(gone(owned.grandchild));
   } catch (error) {
     // Preserve the primary error and the actual command/owner lifetime before

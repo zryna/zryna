@@ -106,42 +106,60 @@ fn all_26_logical_faults_match_native_and_bootstrap_typed_cleanup_and_complete_b
     let registry = registry();
     let cases = registry["faults"].as_array().expect("original frozen logical fault inventory");
     assert_eq!(cases.len(), 26);
+    let targets: &[TargetSelection] = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        &[TargetSelection::JavaScript, TargetSelection::WebAssembly, TargetSelection::Native]
+    } else {
+        // Windows native RUN has its separate N4002 rejection authority.
+        &[TargetSelection::JavaScript, TargetSelection::WebAssembly]
+    };
+    // Keep small runners and RUST_TEST_THREADS=1 serial within this test.
+    let serial = std::env::var("RUST_TEST_THREADS").is_ok_and(|value| value.parse() == Ok(1usize));
+    let spare_cores = std::thread::available_parallelism().is_ok_and(|cores| cores.get() >= 4);
+    let batch_size = if !serial && spare_cores { 2 } else { 1 };
     let mut identities = std::collections::BTreeSet::new();
     let mut observations = 0;
-    for case in cases {
-        assert!(identities.insert(case["id"].as_str().expect("unique original fault id")));
-        let fixture = case["fixture"].as_str().expect("original registered source");
-        let code = u32::try_from(case["fault"]["code"].as_u64().expect("fixed fault code"))
-            .expect("bounded fault code");
-        let ordinal =
-            u32::try_from(case["fault"]["ordinal"].as_u64().expect("fixed fault ordinal"))
-                .expect("bounded fault ordinal");
-        let targets = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-            vec![TargetSelection::JavaScript, TargetSelection::WebAssembly, TargetSelection::Native]
-        } else {
-            // Windows native RUN has its separate N4002 rejection authority, never a fake run.
-            vec![TargetSelection::JavaScript, TargetSelection::WebAssembly]
-        };
-        for target in targets {
-            let workspace = fixture_workspace();
-            install(workspace.root(), &registry, fixture);
-            let request = request(workspace.root(), target);
-            let fault = Fault::new(code, ordinal).expect("original bounded logical fault");
-            let native = observe(&request, true, fault, case, false);
-            let bootstrap = observe(&request, false, fault, case, false);
-            assert_eq!(
-                native, bootstrap,
-                "{} {target:?}: every result and bundle byte",
-                case["id"]
-            );
-            observations += 2;
+    for batch in cases.chunks(batch_size) {
+        for case in batch {
+            assert!(identities.insert(case["id"].as_str().expect("unique original fault id")));
         }
+        let registry = &registry;
+        // A scope drains both cases even during unwinding, before the route guard can unlock.
+        observations += std::thread::scope(|scope| {
+            let second = batch
+                .get(1)
+                .map(|case| scope.spawn(move || observe_logical_case(registry, case, targets)));
+            let first = observe_logical_case(registry, &batch[0], targets);
+            first
+                + second.map_or(0, |worker| {
+                    worker.join().unwrap_or_else(|failure| std::panic::resume_unwind(failure))
+                })
+        });
     }
-    let targets = if cfg!(all(target_os = "linux", target_arch = "x86_64")) { 3 } else { 2 };
+    let targets = targets.len();
     assert_eq!(observations, 26 * targets * 2, "complete source, target and provider product");
     eprintln!(
         "native_fault_parity logical_cases=26 targets={targets} providers=2 observations={observations}"
     );
+}
+
+fn observe_logical_case(registry: &Value, case: &Value, targets: &[TargetSelection]) -> usize {
+    let fixture = case["fixture"].as_str().expect("original registered source");
+    let code = u32::try_from(case["fault"]["code"].as_u64().expect("fixed fault code"))
+        .expect("bounded fault code");
+    let ordinal = u32::try_from(case["fault"]["ordinal"].as_u64().expect("fixed fault ordinal"))
+        .expect("bounded fault ordinal");
+    let mut observations = 0;
+    for &target in targets {
+        let workspace = fixture_workspace();
+        install(workspace.root(), registry, fixture);
+        let request = request(workspace.root(), target);
+        let fault = Fault::new(code, ordinal).expect("original bounded logical fault");
+        let native = observe(&request, true, fault, case, false);
+        let bootstrap = observe(&request, false, fault, case, false);
+        assert_eq!(native, bootstrap, "{} {target:?}: every result and bundle byte", case["id"]);
+        observations += 2;
+    }
+    observations
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]

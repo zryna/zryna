@@ -34,6 +34,7 @@ import './development-context.test.mjs';
 import './development-semantic.test.mjs';
 import './stability-gates-test-selection.test.mjs';
 import './native-recipe-test-selection.test.mjs';
+import './checked-contracts-proposal-v1.test.mjs';
 
 import {
   PREFLIGHT_COMMANDS,

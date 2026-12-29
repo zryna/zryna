@@ -1,0 +1,48 @@
+export function withdraw(balance: i32, amount: i32): i32 {
+  return balance - amount;
+}
+
+export function reversed(balance: i32, amount: i32): i32 {
+  return amount - balance;
+}
+
+export function withdrawalMatches(): i32 {
+  let matches: i32 = 0;
+  let amount: i32 = 0;
+  while (amount <= 10) {
+    let balance: i32 = amount;
+    let expected: i32 = 0;
+    while (balance <= 10) {
+      if (withdraw(balance, amount) === expected) {
+        matches = matches + 1;
+      }
+      balance = balance + 1;
+      expected = expected + 1;
+    }
+    amount = amount + 1;
+  }
+  return matches;
+}
+
+export function wraps(value: i32): i32 {
+  return value + 1;
+}
+
+export function wrapsSubtract(value: i32): i32 {
+  return value - 1;
+}
+
+export function wrapsNegate(value: i32): i32 {
+  return -value;
+}
+
+export function wrapsMultiply(left: i32, right: i32): i32 {
+  return left * right;
+}
+
+export function inRange(index: i32, length: i32): bool {
+  if (index < 0) {
+    return false;
+  }
+  return index < length;
+}
