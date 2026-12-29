@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import {
-  closeSync, constants, fstatSync, lstatSync, openSync, opendirSync, readSync, realpathSync,
+  closeSync, constants, fstatSync, lstatSync, open, opendirSync, readSync, realpathSync,
 } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { maxCheckoutBytes, maxCheckoutFiles } from './model.mjs';
 
 const invalid = () => { throw new Error('checkout material changed'); };
+const openFile = promisify(open);
 const block = Buffer.allocUnsafe(64 * 1024);
 
 function requests() {
@@ -25,11 +27,12 @@ function same(before, after) {
     && before.mtimeNs === after.mtimeNs && before.ctimeNs === after.ctimeNs && before.mode === after.mode;
 }
 
-function verifyFile(path, before, row) {
+async function verifyFile(path, before, row) {
   const [size, mode, expected] = row;
   if (!before.isFile() || before.size !== BigInt(size)) invalid();
   if (process.platform !== 'win32' && Boolean(before.mode & 0o100n) !== (mode === '100755')) invalid();
-  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  const fd = await openFile(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  // Keep descriptor checks and hashing synchronous so each reader owns the shared buffer.
   try {
     if (!same(before, fstatSync(fd, { bigint: true }))) invalid();
     // Git's object identity includes the typed byte length and a NUL separator.
@@ -47,7 +50,13 @@ function verifyFile(path, before, row) {
   if (!same(before, lstatSync(path, { bigint: true }))) invalid();
 }
 
-function verify(rows) {
+async function verifyBatch(batch) {
+  const results = await Promise.allSettled(batch.map(args => verifyFile(...args)));
+  batch.length = 0;
+  if (results.some(item => item.status === 'rejected')) invalid();
+}
+
+async function verify(rows) {
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > maxCheckoutFiles) invalid();
   const files = new Map();
   const folders = new Set(['']);
@@ -71,6 +80,7 @@ function verify(rows) {
     const before = lstatSync(path, { bigint: true });
     if (!before.isDirectory() || realpathSync.native(path) !== path || !folders.delete(folder)) invalid();
     const directory = opendirSync(path);
+    const batch = [];
     try {
       for (let item; (item = directory.readSync());) {
         const name = folder ? folder + '/' + item.name : item.name;
@@ -80,10 +90,12 @@ function verify(rows) {
         if (name === '.git' && stat.isDirectory()) repository = true;
         else if (stat.isDirectory() && folders.has(name)) pending.push(name);
         else if (files.has(name)) {
-          verifyFile(absolute, stat, files.get(name));
+          batch.push([absolute, stat, files.get(name)]);
           files.delete(name);
+          if (batch.length === 4) await verifyBatch(batch);
         } else invalid();
       }
+      if (batch.length) await verifyBatch(batch);
     } finally {
       directory.closeSync();
     }
@@ -94,7 +106,7 @@ function verify(rows) {
 }
 
 try {
-  process.stdout.write(JSON.stringify(verify(requests())));
+  process.stdout.write(JSON.stringify(await verify(requests())));
 } catch {
   process.exitCode = 1;
 }
