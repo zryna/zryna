@@ -92,3 +92,15 @@ test('only the planned final worker exit leaves an incomplete pair and no candid
   await assert.rejects(measure(root, { ...artifact, sha256: digest }, 'fresh', selected, ms => ms, true, 5),
     error => error.code !== 86 && error.message === 'trial child failed');
 });
+
+test('worker output cannot be hidden behind an expected interruption code', async t => {
+  for (const stream of ['stdout', 'stderr']) {
+    const { root, artifact } = fixture(t);
+    const source = "process." + stream + ".write('unexpected');\n"
+      + 'export function scale(a,b) { return b < 1 || b > 32768 ? 0 : Math.imul(a,b); }';
+    writeFileSync(artifact.file, source);
+    artifact.sha256 = createHash('sha256').update(source).digest('hex');
+    await assert.rejects(measure(root, artifact, 'heldOut', plan('interrupted'), ms => ms, true, 5),
+      error => error.code === 86 && error.cleanupUnconfirmed === false);
+  }
+});

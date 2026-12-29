@@ -43,7 +43,7 @@ export async function measure(root, artifact, workload, plan, remaining, candida
     ], { cwd: root, timeout: remaining(10_000), env });
   } catch (error) {
     if (interrupted && error.code === controls.interrupted.exitCode && error.stdout === ''
-      && error.cleanupUnconfirmed === false) return undefined;
+      && error.stderrBytes === 0 && error.cleanupUnconfirmed === false) return undefined;
     throw error;
   }
   if (interrupted) throw new Error('expected worker interruption was not observed');
