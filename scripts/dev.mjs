@@ -8,7 +8,7 @@ import { semantic } from './dev/semantic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const usage = [
-  'node scripts/dev.mjs context <name|path[:line]> [--scope <member|directory>] [--evidence | --around 1..20]',
+  'node scripts/dev.mjs context <name|path[:line]> [--scope <member|directory>] [--compact | --evidence | --around 1..20]',
   '    [--tokens 256..8192] [--offset N --revision HASH] [--delta < previous.json]',
   'node scripts/dev.mjs semantic ENTRY --binary EXE [--symbol NAME|PATH::NAME] [--tokens 256..8192] [--hints]',
   '    [--cursor CURSOR | --delta PREVIOUS_DIGEST | --impact PREVIOUS_DIGEST] [--revision HASH]',
@@ -65,7 +65,8 @@ async function main(command, args) {
     return check(project, choice, verbose);
   }
   if (command === 'context') {
-    const [query, values] = parse(args, ['scope', 'tokens', 'offset', 'revision', 'around'], ['evidence', 'delta']);
+    const [query, values] = parse(args, ['scope', 'tokens', 'offset', 'revision', 'around'], ['evidence', 'delta', 'compact']);
+    if (values.compact && values.delta) throw new Error('--compact cannot use --delta');
     if (values.evidence && values.around) throw new Error('choose --evidence or --around');
     const page = context(project, query, {
       ...values, around: number(values.around, 1, 20),

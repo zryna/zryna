@@ -67,6 +67,21 @@ function rank(rows) {
   if (test > 1) rows.splice(1, 0, ...rows.splice(test, 1));
 }
 
+// Preserve the strongest match, then surface each available kind once.
+function compactRank(hits) {
+  for (const row of hits) {
+    if (row.kind === 'source' && row.path.endsWith('.md')) row.kind = 'doc';
+  }
+  const seen = new Set();
+  const first = [];
+  const rest = [];
+  for (const row of hits) {
+    (seen.has(row.kind) ? rest : first).push(row);
+    seen.add(row.kind);
+  }
+  return first.concat(rest);
+}
+
 function capFor(count) {
   if (count <= 5) return 500;
   return count <= 20 ? 1500 : 4000;
@@ -82,31 +97,37 @@ export function context(project, selector, options = {}) {
   if (!selector || selector.length > 160 || /[\x00-\x1f\x7f]/.test(selector) || !selector.trim()) {
     throw new Error('expected a short literal query or file[:line]');
   }
-  const { scope, evidence = false, offset = 0, tokens, revision, around = 0 } = options;
+  const { scope, evidence = false, offset = 0, tokens, revision, around = 0, compact = false } = options;
+  if (compact && (evidence || around || options.delta)) {
+    throw new Error('--compact cannot use --evidence, --around or --delta');
+  }
   const suffix = /:(\d+)$/.exec(selector);
   const key = fold(suffix ? selector.slice(0, -suffix[0].length) : selector);
   if (!key || (suffix && !/^[1-9]\d{0,7}$/.test(suffix[1]))) throw new Error('invalid location');
   if (around && !suffix) throw new Error('--around requires a path:line');
   if (offset && !revision) throw new Error('paging requires --revision');
-  const hits = [];
+  let hits = [];
   const fingerprint = sources(project, scope, file => {
     const hit = locate(file, key, Number(suffix?.[1]), around);
     if (hit) hits.push(hit);
   });
   rank(hits);
-  const cap = tokens ?? capFor(hits.length);
+  if (compact) hits = compactRank(hits);
+  const cap = tokens ?? (compact ? 256 : capFor(hits.length));
   const query = { selector, scope: scope ?? null, evidence, around, tokens: cap };
+  if (compact) query.compact = true;
   const identity = digest(JSON.stringify([1, fingerprint, query]));
   if (revision && revision !== identity) throw new Error('stale revision or different query');
   if (offset < 0 || offset >= Math.max(hits.length, 1)) throw new Error('invalid offset');
   const first = hits[offset]?.owner ?? scope;
   const node = project.nodes.get(first);
   const page = { v: 1, ...query, revision: identity, total: hits.length, offset, next: null,
-    mode: 'lexical', items: [] };
-  if (node) page.focus = { owner: first, uses: node.uses, usedBy: node.usedBy };
+    mode: compact ? 'compact' : 'lexical', items: [] };
+  if (node && !compact) page.focus = { owner: first, uses: node.uses, usedBy: node.usedBy };
   for (let i = offset; i < hits.length; i++) {
     const { path, line, owner, kind, hash, snippet } = hits[i];
-    const row = { path, line, owner, kind, hash };
+    const row = { path, line, owner, kind };
+    if (!compact) row.hash = hash;
     if (around) {
       row.start = hits[i].start;
       row.text = hits[i].excerpt;
@@ -130,7 +151,8 @@ export function context(project, selector, options = {}) {
 
 // Positions refer to the preceding full page, never to the index of a private file.
 export function delta(page, previous) {
-  if (previous?.v !== 1 || !Array.isArray(previous.items) || previous.base
+  if (page.compact || previous?.compact || page.mode === 'compact' || previous?.mode === 'compact'
+      || previous?.v !== 1 || !Array.isArray(previous.items) || previous.base
       || ['selector', 'scope', 'offset', 'evidence', 'around'].some(key => page[key] !== previous[key])) {
     throw new Error('expected a previous full page for this query');
   }

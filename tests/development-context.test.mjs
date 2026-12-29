@@ -95,6 +95,61 @@ test('scoped pages include a test, stable locations, live bytes and a bounded to
   assert.equal(context(project, 'update', options).total, 8);
 });
 
+test('compact pages prioritize source, test and documentation within the default budget', t => {
+  const { project, put, git } = fixture(t);
+  put('crates/a/guide.md', '# Guide\nUse update here.\n');
+  git('add', 'crates/a/guide.md');
+  const options = { scope: 'a', compact: true };
+  const first = context(project, 'update', options);
+  assert.equal(first.v, 1);
+  assert.equal(first.mode, 'compact');
+  assert.equal(first.tokens, 256);
+  assert.equal(first.total, 10);
+  assert(first.next > 0);
+  assert.deepEqual(first.items.slice(0, 3).sort((a, b) => a.path.localeCompare(b.path)), [
+    { path: 'crates/a/guide.md', line: 2, kind: 'doc', owner: 'a' },
+    { path: 'crates/a/src/main.rs', line: 1, kind: 'source', owner: 'a' },
+    { path: 'crates/a/tests/test.rs', line: 1, kind: 'test', owner: 'a' },
+  ]);
+
+  const locations = [];
+  for (let page = first; ; ) {
+    assert.equal(page.offset, locations.length);
+    assert.equal(page.revision, first.revision);
+    assert.equal(page.estimatedTokens, measure(page));
+    assert(page.estimatedTokens <= 256);
+    for (const row of page.items) {
+      assert.deepEqual(Object.keys(row).sort(), ['kind', 'line', 'owner', 'path']);
+      locations.push(row.path);
+    }
+    if (page.next === null) break;
+    assert(page.next > page.offset);
+    page = context(project, 'update', { ...options, offset: page.next, revision: first.revision });
+  }
+  assert.equal(new Set(locations).size, first.total);
+  const full = context(project, 'update', { scope: 'a' });
+  assert.equal(full.mode, 'lexical');
+  assert.deepEqual(locations.sort(), full.items.map(row => row.path).sort());
+});
+
+test('compact pages require matching revisions and reject evidence, excerpts and delta', t => {
+  const { project, put } = fixture(t);
+  const options = { scope: 'a', compact: true };
+  const first = context(project, 'update', options);
+  const full = context(project, 'update', { scope: 'a', tokens: first.tokens });
+  assert.throws(() => context(project, 'update', { ...options, offset: first.next }), /revision/);
+  const next = { ...options, offset: first.next, revision: first.revision };
+  assert.throws(() => context(project, 'dispatch', next), /stale/);
+  assert.throws(() => context(project, 'update', { ...next, compact: false, tokens: first.tokens }), /stale/);
+  assert.throws(() => context(project, 'update', { ...options, evidence: true }), /compact/);
+  assert.throws(() => context(project, 'crates/a/src/main.rs:2', { ...options, around: 1 }), /compact/);
+  assert.throws(() => delta(first, first), /full page/);
+  assert.throws(() => delta(first, full), /full page/);
+  assert.throws(() => delta(full, first), /full page/);
+  put('crates/a/src/main.rs', '\nfn update() {}\n');
+  assert.throws(() => context(project, 'update', next), /stale/);
+});
+
 test('byte-only changes invalidate the result even with identical displayed text', t => {
   const { project, put } = fixture(t);
   const options = { scope: 'scripts', evidence: true };
