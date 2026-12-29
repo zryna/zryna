@@ -93,6 +93,36 @@ The controls exercise correct, deceptive, noisy, memory-regressing, incomplete a
 disagreeing evidence. Synthetic resource controls verify decision logic. The two explicit trial
 commands above measure actual compiler-generated artifacts and replay the real incorrect control.
 
+### Compiled negative controls
+
+Use the same plan and trial commands with `cached` or `interrupted` in place of
+`correct`. Review each plan before its own trial. Both use the guarded multiplication
+source patch and declare an extra execution policy in the plan and patch. A direct
+plan cannot admit either combined patch. These controls always decline review.
+A refusal alone is insufficient evidence that the control worked. Require the
+specific results below, a successful checkout, no trial error and confirmed removal.
+
+- `cached` runs the compiled export directly for the fixed answers. Its candidate
+  also uses a direct-mapped host cache with 2,097,152 slots. Each stores an exact
+  signed value, count and artifact result. Invalid counts bypass the cache.
+  Collisions replace the old record. The worker initializes the 24 MiB table
+  before warm-up and checks the returned values against the uncached export.
+  The timed loop exercises the cache and its checksum must still match the
+  independent oracle. Inspect cache bytes, hits, misses, collisions and bypasses
+  alongside measured peak RSS. Require `memory-regression` on both workloads for
+  each target. This measures the cost of host memoization, including its resident
+  table. The WebAssembly artifact still has no imported memory.
+- `interrupted` runs the full validation, then the fifth candidate in each
+  workload executes its batch and exits with code 86 before reporting.
+  The observer retains the first four pairs, final baseline and interruption.
+  The fifth candidate has no observation. Require `insufficient-pairs` for both
+  workloads and targets. Other exits, unexpected output or unconfirmed cleanup
+  remain errors.
+
+Both strategies are local to fresh workers. Roll back by discarding the run and
+using direct execution again. The recorded reverse patch restores the source.
+No decision changes the five-pair rule or any existing time or RSS limit.
+
 ### Optional measured scorer control
 
 On x64 Linux or Windows, set the environment variable `ZRYNA_TEST_PROPOSAL_RSS` to `1` and run

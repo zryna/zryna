@@ -27,8 +27,15 @@ const loop = [
 ];
 const render = body => [...header, ...body, '}', ''].join('\n');
 export const baseline = render(loop);
+const multiply = ['  return value * count;'];
+export const controls = Object.freeze({
+  cached: Object.freeze({ mode: 'direct-mapped-i32-v1', slots: 2 ** 21, bytes: 24 * 1024 ** 2 }),
+  interrupted: Object.freeze({ mode: 'omit-final-candidate-v1', pair: samples, exitCode: 86 }),
+});
 const changes = Object.freeze({
-  correct: ['  return value * count;'],
+  correct: multiply,
+  cached: multiply,
+  interrupted: multiply,
   wrong: ['  if (value < 0) { return 0; }', '  return value * count;'],
 });
 
@@ -59,7 +66,7 @@ export function exactResult(value, count) {
 
 export function makePlan(commit, compilerSha256, variant, clientSha256) {
   if (!Object.hasOwn(changes, variant) || !/^[0-9a-f]{40}$/.test(commit)
-    || !/^[0-9a-f]{64}$/.test(compilerSha256) || clientSha256.length !== 6
+    || !/^[0-9a-f]{64}$/.test(compilerSha256) || clientSha256.length !== 7
     || !clientSha256.every(value => /^[0-9a-f]{64}$/.test(value))) {
     throw new Error('unrecognized fixture or tool identity');
   }
@@ -68,6 +75,7 @@ export function makePlan(commit, compilerSha256, variant, clientSha256) {
     commit, compilerSha256, clientSha256, host: process.platform + '-' + process.arch,
     node: process.version, entry, variant, targets, samples, repeats, maxTrialMs, budgets,
     maxCheckoutFiles, maxCheckoutBytes,
+    ...(Object.hasOwn(controls, variant) ? { control: controls[variant] } : {}),
     baselineSha256: digest(baseline), candidateSha256: digest(render(changes[variant])),
     freshSha256: identity(corpus.fresh), heldOutSha256: identity(corpus.heldOut),
     probeSha256: identity([corpus.probeShort, corpus.probeLong]),
@@ -95,6 +103,7 @@ export function proposal(plan) {
   const body = changes[plan.variant];
   return {
     path: entry, before: baseline, after: render(body),
+    ...(Object.hasOwn(controls, plan.variant) ? { execution: controls[plan.variant], restore: 'direct' } : {}),
     patch: diff(loop, body), reversePatch: diff(body, loop),
   };
 }
