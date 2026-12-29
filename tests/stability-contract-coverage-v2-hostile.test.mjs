@@ -1,23 +1,30 @@
-// Coverage-declaration mutation controls, not a receipt verifier or host proof campaign.
+// Mutate declarations only. Receipts and ignored totals are checked separately.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bytes, pristine, rejects, row } from './stability-contract-coverage-support.mjs';
 import { parseDeclaredCoverage, validateDeclaredCoverage } from '../scripts/stability-gates/contract-coverage.mjs';
 
+const namedTests = doc => row(doc, 'm7-bounded-generics-candidate').existing_proof_owners[0].required_named_tests;
+
 test('m4-mode-coverage-is-exact', () => {
-  const document = pristine();
-  const modes = document.rows.filter(item => item.id.startsWith('m4-'));
+  const modes = pristine().rows.filter(item => item.id.startsWith('m4-'));
   const advertised = modes.flatMap(item => item.advertised_surface);
   const support = JSON.parse(bytes('apps/zryna/src/m4_support.json'));
   const expected = support.rows.map(({ id, mode, host, selector }) => ({ id, mode, host, selector }));
   const byId = (left, right) => left.id.localeCompare(right.id, 'en');
   assert.equal(advertised.length, 12);
   assert.deepEqual(advertised.sort(byId), expected.sort(byId));
+  const { rows } = JSON.parse(bytes('tests/m4-conformance-v1.json'));
+  const gates = new Map(rows.map(r => [r.id, r.requiredGates]));
   for (const mode of modes) {
-    assert.deepEqual(mode.existing_proof_owners[0].row_ids, mode.advertised_surface.map(item => item.id));
-    rejects(doc => { row(doc, mode.id).existing_proof_owners[0].row_ids.pop(); });
-    rejects(doc => { row(doc, mode.id).existing_proof_owners[0].case_ids.pop(); });
-    rejects(doc => { row(doc, mode.id).existing_proof_owners[0].gate_ids.pop(); });
+    const [owner] = mode.existing_proof_owners;
+    const ids = mode.advertised_surface.map(item => item.id);
+    assert.deepEqual(owner.row_ids, ids);
+    const required = ids.flatMap(id => gates.get(id));
+    assert.deepEqual(owner.required_gates, [...new Set(required)].sort(), mode.id);
+    for (const key of ['row_ids', 'case_ids', 'gate_ids', 'required_gates']) {
+      rejects(doc => { row(doc, mode.id).existing_proof_owners[0][key].pop(); });
+    }
     rejects(doc => { row(doc, mode.id).evidence_state = 'passed-after-repin'; });
   }
   const clock = 'm4-server-clock';
@@ -34,8 +41,9 @@ test('conditional-m6-stays-conditional', () => {
   rejects(doc => { doc.publication = { finalRecord: 'fabricated' }; });
 });
 test('historical-and-candidate-receipts-distinct', () => {
-  rejects(doc => { doc.sourceSnapshot.candidateRevision = 'a'.repeat(40); });
-  rejects(doc => { doc.sourceSnapshot.mergedRevision = 'a'.repeat(40); });
+  for (const key of ['candidateRevision', 'mergedRevision']) {
+    rejects(doc => { doc.sourceSnapshot[key] = 'a'.repeat(40); });
+  }
   rejects(doc => { doc.sourceSnapshot.role = 'authenticated-tested-merge'; });
   for (const role of ['old-tag', 'ancestor', 'equal-tree', 'pull-request-head', 'tested-merge']) {
     rejects(doc => { doc.receipts = [{ role, source: 'a'.repeat(40), host: 'linux' }]; });
@@ -43,22 +51,18 @@ test('historical-and-candidate-receipts-distinct', () => {
   assert.equal(validateDeclaredCoverage(pristine()).sourceAuthenticated, false);
 });
 test('required-ignored-owner-is-not-skipped-proof', () => {
-  // This slice rejects proof promotion; it deliberately does NOT reconcile ignored totals.
-  const shared = doc => row(doc, 'm7-bounded-generics-candidate')
-    .existing_proof_owners[0].required_named_tests.find(command => command.id === 'shared-abi-ignored');
-  assert.equal(shared(pristine()).tests.windows.length, 3);
-  rejects(doc => { shared(doc).tests.windows.pop(); });
-  rejects(doc => { shared(doc).tests.windows[0] = 'unknown_ignored_name'; });
-  rejects(doc => { shared(doc).tests.windows[1] = shared(doc).tests.windows[0]; });
+  const windows = doc => namedTests(doc).find(test => test.id === 'shared-abi-ignored').tests.windows;
+  assert.equal(windows(pristine()).length, 3);
+  rejects(doc => { windows(doc).pop(); });
+  rejects(doc => { windows(doc)[0] = 'unknown_ignored_name'; });
+  rejects(doc => { windows(doc)[1] = windows(doc)[0]; });
   rejects(doc => { doc.proofAccounting = 'allow-all-ignored'; });
   rejects(doc => { doc.rawDefaultCounts = { passed: 1, ignored: 0 }; });
   rejects(doc => { doc.requiredProofs = [{ name: 'fixture', passed: 0, ignored: 1 }]; });
   assert.equal(validateDeclaredCoverage(pristine()).requiredProofAccounting, 'deferred-separate-slice');
 });
 test('proof-logs-are-complete-and-bound', () => {
-  // Exact owner declarations are bound; actual receipt/log validation is a separate next slice.
-  const command = doc => row(doc, 'm7-bounded-generics-candidate')
-    .existing_proof_owners[0].required_named_tests[0];
+  const command = doc => namedTests(doc)[0];
   rejects(doc => { command(doc).args.push('--list'); });
   rejects(doc => { command(doc).platforms = ['windows']; });
   rejects(doc => { command(doc).tests.linux = []; });
