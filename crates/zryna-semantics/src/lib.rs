@@ -2,7 +2,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod bounded_contracts;
 pub mod bounded_generics_v1;
 pub mod command_h1_v1;
 pub mod control_flow_v1;
@@ -25,6 +24,7 @@ use zryna_syntax::v2::{
 };
 
 mod limits;
+
 pub use limits::MAX_SEMANTIC_DIAGNOSTICS;
 
 /// Inputs that a future semantic implementation must consume without frontend authority.

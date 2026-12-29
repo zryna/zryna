@@ -3,8 +3,9 @@
 The [semantic checker](../crates/zryna-semantics/src/bounded_contracts/mod.rs) implements
 finite-domain evidence for [#617](https://github.com/zryna/zryna/issues/617) using the
 [proposed checked contract model](../spec/language/CHECKED_CONTRACTS_PROPOSAL_V1.md).
-It is an isolated library entry point. Profile selection, source syntax, diagnostics rendering,
-IR guard placement, and backend behavior are owned by their existing compiler boundaries.
+The semantics integration test exercises the checker as an isolated prototype.
+Profile selection, source syntax, diagnostics rendering, IR guard placement and backend
+behavior remain under their existing compiler boundaries.
 
 ## Check and replay
 
@@ -67,7 +68,7 @@ arithmetic against widened signed arithmetic, and check zero divisors, signed bo
 short-circuit evaluation, malformed graphs, and exact resource limits.
 
 ```text
-cargo test --locked -p zryna-semantics bounded_contracts::tests
+cargo test --locked -p zryna-semantics --test bounded_contracts
 ```
 
 Run the differential fixtures with the repository-pinned Node and a trusted compiler built from
