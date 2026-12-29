@@ -6,7 +6,6 @@ use std::{
     time::Instant,
 };
 
-use sha2::{Digest as _, Sha256};
 use zryna_source::{
     NormalizedSourcePath, SourceFileInput, SourceMap, SourceMapIdentity,
     resolve_explicit_zry_import,
@@ -17,72 +16,15 @@ use super::{
     VerifiedModuleClosure, budget_rejection, checked_add, enforce_discovery_wall_time, final_edges,
     graph_identity, invariant_rejection, register_portable_path, rejected,
 };
-use crate::{
-    AuthenticatedPackageSources, PackageLockMode, PackageResolutionRequest,
-    package_resolution::CapturedProject,
-    workspace_source::{StableSource, WorkspaceSourceRoot, WorkspaceSourceSession},
-};
+use crate::{PackageLockMode, PackageResolutionRequest, workspace_source::WorkspaceSourceRoot};
 
 mod graph;
+mod owner;
 mod verification;
+use owner::SourceOwner;
 pub use verification::{NativeModuleSnapshot, NativeOwnershipSnapshot, NativeSyntaxSnapshot};
 #[cfg(test)]
 mod tests;
-
-enum SourceOwner<'root> {
-    Workspace(RefCell<WorkspaceSourceSession<'root>>),
-    Package {
-        capture: Box<CapturedProject>,
-        sources: AuthenticatedPackageSources,
-        lock_sha256: String,
-    },
-}
-
-impl SourceOwner<'_> {
-    fn read(&self, path: &NormalizedSourcePath) -> Result<StableSource, ModuleClosureError> {
-        match self {
-            Self::Workspace(session) => session
-                .try_borrow_mut()
-                .map_err(|_| invariant_rejection())?
-                .read_source(path)
-                .map_err(rejected),
-            Self::Package { sources, .. } => {
-                let file =
-                    sources.files().iter().find(|file| file.path() == path.as_str()).ok_or_else(
-                        || {
-                            graph::failure(
-                                "ZRYNA-P4004",
-                                "source is absent from the admitted package inventory",
-                            )
-                        },
-                    )?;
-                let sha256: [u8; 32] = Sha256::digest(file.bytes()).into();
-                if format!("{:x}", Sha256::digest(file.bytes())) != file.sha256() {
-                    return Err(graph::failure(
-                        "ZRYNA-P4004",
-                        "admitted package source hash differs",
-                    ));
-                }
-                let text = String::from_utf8(file.bytes().to_vec())
-                    .map_err(|_| graph::failure("ZRYNA-D3003", "source is not valid UTF-8"))?;
-                Ok(StableSource { text, sha256 })
-            }
-        }
-    }
-
-    fn revalidate(&self) -> Result<(), ModuleClosureError> {
-        match self {
-            Self::Workspace(session) => session
-                .try_borrow_mut()
-                .map_err(|_| invariant_rejection())?
-                .revalidate_all()
-                .map_err(rejected),
-            Self::Package { capture, .. } => capture.revalidate().map_err(|error| {
-                graph::failure(error.code(), "retained package capability changed")
-            }),
-        }
-    }
-}
 
 /// Exact immutable native source closure sealed before complete syntax parsing.
 ///
@@ -129,7 +71,7 @@ impl NativeSourceSnapshot<'_> {
     #[must_use]
     pub fn package_identity(&self) -> Option<(&str, &str, &str)> {
         match &self.owner {
-            SourceOwner::Workspace(_) => None,
+            SourceOwner::Workspace { .. } => None,
             SourceOwner::Package { sources, lock_sha256, .. } => {
                 Some((sources.package_id(), sources.source_sha256(), lock_sha256))
             }
@@ -154,8 +96,11 @@ pub fn capture_native_workspace_sources(
     root: &WorkspaceSourceRoot,
     entrypoint: NormalizedSourcePath,
 ) -> Result<NativeSourceSnapshot<'_>, ModuleClosureError> {
-    let owner = SourceOwner::Workspace(RefCell::new(root.begin_discovery().map_err(rejected)?));
-    capture_sources(owner, entrypoint)
+    let owner = SourceOwner::Workspace {
+        session: RefCell::new(root.begin_discovery().map_err(rejected)?),
+        overlays: None,
+    };
+    capture_sources(owner, entrypoint, &|| Ok(()), &mut None)
 }
 
 /// Captures internal relative imports within one exact instance of an already admitted graph.
@@ -189,13 +134,29 @@ pub fn capture_native_package_sources(
         sources,
         lock_sha256: resolved.graph().lock_sha256().to_owned(),
     };
-    capture_sources(owner, entrypoint)
+    capture_sources(owner, entrypoint, &|| Ok(()), &mut None)
 }
 
-fn capture_sources(
-    owner: SourceOwner<'_>,
+pub(crate) fn capture_workspace_check<'root>(
+    root: &'root WorkspaceSourceRoot,
     entrypoint: NormalizedSourcePath,
-) -> Result<NativeSourceSnapshot<'_>, ModuleClosureError> {
+    overlays: &'root SourceMap,
+    checkpoint: &impl Fn() -> Result<(), ModuleClosureError>,
+    diagnostic_sources: &mut Option<SourceMap>,
+) -> Result<NativeSourceSnapshot<'root>, ModuleClosureError> {
+    let owner = SourceOwner::Workspace {
+        session: RefCell::new(root.begin_discovery().map_err(rejected)?),
+        overlays: Some(overlays),
+    };
+    capture_sources(owner, entrypoint, checkpoint, diagnostic_sources)
+}
+
+fn capture_sources<'root>(
+    owner: SourceOwner<'root>,
+    entrypoint: NormalizedSourcePath,
+    checkpoint: &impl Fn() -> Result<(), ModuleClosureError>,
+    diagnostic_sources: &mut Option<SourceMap>,
+) -> Result<NativeSourceSnapshot<'root>, ModuleClosureError> {
     let started = Instant::now();
     if !super::has_exact_zry_extension(entrypoint.as_str()) {
         return Err(graph::failure("ZRYNA-D3001", "entry must use the exact .zry extension"));
@@ -205,6 +166,7 @@ fn capture_sources(
     let mut pending = BTreeSet::from([entrypoint.clone()]);
     let mut bytes = 0;
     while let Some(path) = pending.pop_first() {
+        checkpoint()?;
         if found.len() >= MAX_MODULE_FILES {
             return Err(budget_rejection("native source discovery exceeded the file budget"));
         }
@@ -220,7 +182,9 @@ fn capture_sources(
             text: stable.text.clone(),
         }])
         .map_err(|_| invariant_rejection())?;
-        let imports = graph::discover(&batch)?;
+        let imports = graph::discover(&batch).inspect_err(|_| {
+            *diagnostic_sources = Some(batch.clone());
+        })?;
         found.insert(path.clone(), stable);
         for import in &imports[0].imports {
             let target = resolve_explicit_zry_import(&path, &import.specifier.text)
@@ -235,6 +199,7 @@ fn capture_sources(
         }
         enforce_discovery_wall_time(started, Instant::now())?;
     }
+    checkpoint()?;
     owner.revalidate()?;
     let sources = SourceMap::build(
         found
@@ -257,7 +222,9 @@ fn capture_sources(
             })
         })
         .collect::<Result<Vec<_>, ModuleClosureError>>()?;
-    let edges = graph::candidate_edges(&sources)?;
+    let edges = graph::candidate_edges(&sources).inspect_err(|_| {
+        *diagnostic_sources = Some(sources.clone());
+    })?;
     let graph_v3 = graph_identity(&entrypoint, &modules, &edges)?;
     let graph_v4 = crate::ownership_closure::native_graph_identity(&entrypoint, &modules, &edges)?;
     let source_identity = sources.identity();

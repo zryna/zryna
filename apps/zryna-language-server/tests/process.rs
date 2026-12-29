@@ -1,5 +1,8 @@
 //! Process-level coverage for the language-server transport boundary.
 
+#[path = "process/native_check.rs"]
+mod native_check;
+
 use std::{
     io::{BufReader, Write},
     path::PathBuf,

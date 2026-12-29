@@ -25,6 +25,7 @@ fn main() -> ExitCode {
         ServerArguments::Source { root, node, workspace: Some(workspace) } => {
             zryna_language_server::run_stdio_with_workspace_root(&root, &node, &workspace)
         }
+        ServerArguments::NativeCheck(root) => zryna_language_server::run_native_check_stdio(&root),
     });
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -38,6 +39,7 @@ fn main() -> ExitCode {
 enum ServerArguments {
     Installed { root: PathBuf, workspace: Option<PathBuf> },
     Source { root: PathBuf, node: PathBuf, workspace: Option<PathBuf> },
+    NativeCheck(PathBuf),
 }
 
 fn arguments() -> Result<ServerArguments, String> {
@@ -45,6 +47,7 @@ fn arguments() -> Result<ServerArguments, String> {
     let mut node = None;
     let mut installed = None;
     let mut workspace = None;
+    let mut native_check = None;
     let mut arguments = env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         let value = arguments.next().ok_or_else(|| "every option requires one value".to_owned())?;
@@ -57,8 +60,24 @@ fn arguments() -> Result<ServerArguments, String> {
             Some("--workspace-root") if workspace.is_none() => {
                 workspace = Some(PathBuf::from(value));
             }
+            Some("--native-check-root") if native_check.is_none() => {
+                native_check = Some(PathBuf::from(value));
+            }
             _ => return Err("invalid or duplicate server option".to_owned()),
         }
+    }
+    if let Some(native) = native_check {
+        if native.is_absolute()
+            && root.is_none()
+            && node.is_none()
+            && installed.is_none()
+            && workspace.is_none()
+        {
+            return Ok(ServerArguments::NativeCheck(native));
+        }
+        return Err(
+            "--native-check-root requires one absolute path and no other options".to_owned()
+        );
     }
     if workspace.as_ref().is_some_and(|path| !path.is_absolute()) {
         return Err("workspace root must be absolute".to_owned());

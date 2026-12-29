@@ -213,10 +213,30 @@ test('the checkout example workflow runs focused Rust and Node tests on both hos
   }
   assert.equal(job.steps[1].with.toolchain, '1.97.1');
   assert.equal(job.steps[2].with['node-version'], '22.22.1');
-  assert.equal(job.steps[3].run, 'cargo test --locked -p zryna-driver --example semantic_context');
-  assert.equal(job.steps[4].run, 'cargo build --locked -p zryna-driver --example semantic_context');
-  assert.match(job.steps[5].run, /\$IsWindows.*'semantic_context\.exe'.*'semantic_context'/);
-  assert.match(job.steps[5].run, /\$env:ZRYNA_SEMANTIC_EXAMPLE = \(Resolve-Path -LiteralPath/);
+  assert.equal(job.steps[3].run, 'cargo fetch --locked');
+  assert.equal(job.steps[4].run, 'cargo test --locked -p zryna-driver --example semantic_context');
+  assert.equal(job.steps[5].run, 'cargo build --locked -p zryna-driver --example semantic_context');
+  assert.match(job.steps[6].run, /\$IsWindows.*'semantic_context\.exe'.*'semantic_context'/);
+  assert.match(job.steps[6].run, /\$env:ZRYNA_SEMANTIC_EXAMPLE = \(Resolve-Path -LiteralPath/);
   const tests = checkoutPaths.filter((file) => file.startsWith('tests/'));
-  assert.equal(job.steps[5].run.trimEnd().split('\n').at(-1), 'node --test ' + tests.join(' '));
+  assert.equal(job.steps[6].run.trimEnd().split('\n').at(-1), 'node --test ' + tests.join(' '));
+  for (const input of [
+    'scripts/development-loop.mjs', 'scripts/development-loop/**', 'tests/development-loop-replay.mjs',
+    'tests/development-loop-replay-support.mjs', 'tests/m2-fixtures/valid/**',
+    'tests/m2-fixtures/invalid/numeric-condition/**', 'apps/zryna/src/**',
+    'crates/zryna-driver/src/**', 'crates/zryna-architecture/src/**', 'crates/zryna-process/src/**',
+    'crates/zryna-driver/examples/development_check.rs', 'crates/zryna-driver/examples/incremental_check.rs',
+    'crates/zryna-driver/examples/incremental_check/**',
+  ]) assert(paths.includes(input), input);
+  const examples = '--locked -p zryna-driver --example development_check --example incremental_check';
+  assert.equal(job.steps[7].run, 'cargo test ' + examples);
+  assert.equal(job.steps[8].run, 'cargo build ' + examples);
+  assert.equal(job.steps[9].run, 'cargo build --locked -p zryna --bin zryna');
+  const replay = job.steps[10];
+  assert.equal(replay.shell, 'pwsh');
+  assert.match(replay.run, /\$IsWindows.*'\.exe'/);
+  assert.match(replay.run, /examples\/development_check\$suffix/);
+  assert.match(replay.run, /examples\/incremental_check\$suffix/);
+  assert.equal(replay.run.trimEnd().split('\n').at(-1),
+    'node tests/development-loop-replay.mjs $cold $compiler $warm');
 });

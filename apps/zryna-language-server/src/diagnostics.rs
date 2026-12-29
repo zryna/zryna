@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::{
     coordinates::{PositionEncoding, byte_range_to_positions},
     documents::Document,
+    protocol::{log_message, notification},
 };
 
 #[derive(Debug, Deserialize)]
@@ -46,10 +47,31 @@ pub(crate) fn decode_report(value: &Value) -> Option<Value> {
     (decoded.schema_version == 2).then_some(report)
 }
 
-pub(crate) fn standard_diagnostics(
+pub(crate) fn standard_notifications(
     report: &Value,
     documents: &BTreeMap<String, Document>,
     encoding: PositionEncoding,
+    allow_unopened: bool,
+) -> Vec<Value> {
+    let Some(standard) = standard_diagnostics(report, documents, encoding, allow_unopened) else {
+        return vec![log_message("diagnostic coordinate conversion failed")];
+    };
+    standard
+        .into_iter()
+        .map(|(uri, version, diagnostics)| {
+            notification(
+                "textDocument/publishDiagnostics",
+                &json!({ "uri": uri, "version": version, "diagnostics": diagnostics }),
+            )
+        })
+        .collect()
+}
+
+fn standard_diagnostics(
+    report: &Value,
+    documents: &BTreeMap<String, Document>,
+    encoding: PositionEncoding,
+    allow_unopened: bool,
 ) -> Option<Vec<(String, i64, Vec<Value>)>> {
     let report: Report = serde_json::from_value(report.clone()).ok()?;
     if report.schema_version != 2 {
@@ -72,7 +94,12 @@ pub(crate) fn standard_diagnostics(
         let Location::Source { path, byte_start, byte_end } = &diagnostic.location else {
             continue;
         };
-        let (uri, document) = paths.get(path.as_str())?;
+        let Some((uri, document)) = paths.get(path.as_str()) else {
+            if allow_unopened {
+                continue;
+            }
+            return None;
+        };
         let range = byte_range_to_positions(&document.text, *byte_start, *byte_end, encoding)?;
         let index = *indices.get(*uri)?;
         output[index].2.push(json!({

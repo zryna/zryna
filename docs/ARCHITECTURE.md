@@ -771,3 +771,8 @@ the exact graph before edits. The client VSIX carries no compiler/runtime binary
 portable setup candidate binds the server, VSIX and unchanged signed compiler installation.
 Installed tooling authenticates fixed runtime/provider bytes through driver-owned capture and
 private staging, without a compiler checkout or additional application dependency edge.
+
+The opt-in [native check service](NATIVE_CHECK_SESSIONS.md) shares a single bounded driver worker
+between full-text editor diagnostics and saved checkout checks routed by a trusted stdio host.
+Independent connections retain their own document versions. The driver revalidates source
+authority before reusing normalized diagnostics and resolved calls for an exact source graph.

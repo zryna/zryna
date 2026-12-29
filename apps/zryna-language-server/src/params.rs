@@ -56,6 +56,7 @@ pub(super) fn same_trusted_root(configured: &std::path::Path, uri_path: &std::pa
     #[cfg(windows)]
     {
         let configured = configured.to_string_lossy().replace('\\', "/");
+        let configured = configured.strip_prefix("//?/").unwrap_or(&configured);
         let uri_path = uri_path.to_string_lossy().replace('\\', "/");
         match (configured.get(..1), uri_path.get(..1), configured.get(1..), uri_path.get(1..)) {
             (Some(left_drive), Some(right_drive), Some(left_rest), Some(right_rest)) => {

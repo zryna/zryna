@@ -5,6 +5,12 @@ facts, and profile-specific formatting plans for tooling transports. The public 
 [`diagnostic_sessions`](../diagnostic_sessions.rs): `DiagnosticSession` admits revisions and
 correlates bounded requests; `ToolingCompiler` captures and invokes the pinned frontend.
 
+The opt-in [native check service](native_checks.rs) shares one check-only control-flow worker with
+separate client revisions. See the [native session guide](../../../../docs/NATIVE_CHECK_SESSIONS.md)
+for transport, resource limits and the checkout client.
+The [incremental check experiment](../../../../docs/INCREMENTAL_CHECKS.md) describes optional
+body reuse, invalidation, and a repeatable cold comparison for source checkouts.
+
 ## Contracts and ownership
 
 Inputs are exact `SourceMap` authority, verified syntax or diagnostic records, and bounded query

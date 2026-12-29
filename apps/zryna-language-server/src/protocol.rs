@@ -222,7 +222,7 @@ pub(crate) fn response(id: &RequestId, result: &Value) -> Value {
     json!({"jsonrpc":"2.0","id":id.wire(),"result":result})
 }
 
-pub(crate) fn error(id: Option<&RequestId>, code: i32, message: &'static str) -> Value {
+pub(crate) fn error(id: Option<&RequestId>, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id.map_or(Value::Null, |id| id.wire().clone()),"error":{"code":code,"message":message}})
 }
 

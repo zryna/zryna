@@ -29,6 +29,10 @@ authority without a checkout, package manager or runtime override. Initial serve
 belongs to the independently verified setup, not adjacent checksums. `--version` reports version,
 capability and embedded source revision. See [portable setup](../../docs/PORTABLE_SETUP.md).
 
+For check-only native `control-flow-v1` sessions, start with `--native-check-root` and an absolute
+workspace path. The [native session guide](../../docs/NATIVE_CHECK_SESSIONS.md) documents editor
+diagnostics, saved checkout checks on the same stdio connection, limits and rollback.
+
 The compiler root supplies the fixed registered `adapters/typescript-6/src/worker.mjs`; protocol
 messages cannot select an executable, provider identity, filesystem root, network request, build,
 or code execution. Without initialize options the server retains one-file protocol-v2 scalar

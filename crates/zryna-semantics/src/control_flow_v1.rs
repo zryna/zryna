@@ -21,6 +21,13 @@ use zryna_syntax::v3::{
     StatementKind, TypeSyntax, TypeSyntaxKind,
 };
 
+mod compose;
+mod incremental;
+pub use incremental::{
+    BodyCache, IncrementalRun, MAX_CACHED_BYTES, MAX_CACHED_FUNCTIONS, RecheckStats,
+    lower_incremental,
+};
+
 /// Maximum retained M2 semantic diagnostics, including the terminal budget diagnostic.
 pub const MAX_SEMANTIC_DIAGNOSTICS: usize = 256;
 /// Maximum direct call sites admitted by M2 semantic analysis.
@@ -165,80 +172,7 @@ struct CallEdge {
 ///
 /// Returns deterministic bounded M2 semantic diagnostics or mandatory IR verifier diagnostics.
 pub fn lower(input: SemanticInput<'_>) -> SemanticResult {
-    let sources = input.sources();
-    let snapshot = input.syntax();
-    let mut errors = Errors::new(sources);
-    let Some(mut modules) = run_phase(&mut errors, |errors| collect_signatures(snapshot, errors))
-    else {
-        return Err(errors.finish());
-    };
-    let paths = snapshot
-        .files()
-        .iter()
-        .enumerate()
-        .map(|(index, file)| (file.path().clone(), index))
-        .collect::<BTreeMap<_, _>>();
-    if run_phase(&mut errors, |errors| {
-        resolve_imports(snapshot, &paths, &mut modules, errors);
-    })
-    .is_none()
-    {
-        return Err(errors.finish());
-    }
-    if run_phase(&mut errors, |errors| {
-        verify_module_graph(snapshot, input.entry(), &modules, errors);
-    })
-    .is_none()
-    {
-        return Err(errors.finish());
-    }
-    if run_phase(&mut errors, |errors| verify_entry_exports(input.entry(), &modules, errors))
-        .is_none()
-    {
-        return Err(errors.finish());
-    }
-
-    let offsets = function_offsets(&modules);
-    let mut call_edges = Vec::new();
-    let mut raw_modules = Vec::with_capacity(snapshot.files().len());
-    'modules: for (module_index, file) in snapshot.files().iter().enumerate() {
-        let mut functions = Vec::with_capacity(file.functions().len());
-        for (function_index, function) in file.functions().iter().enumerate() {
-            let symbol = &modules[module_index].functions[function_index];
-            if let Some(lowered) = lower_function(
-                function,
-                symbol,
-                &modules[module_index].callables,
-                &modules,
-                &offsets,
-                &mut call_edges,
-                &mut errors,
-                file.id() == input.entry(),
-            ) {
-                functions.push(lowered);
-            }
-            if errors.is_exhausted() {
-                break 'modules;
-            }
-        }
-        raw_modules.push(raw::Module {
-            id: raw::ModuleId(u32::try_from(module_index).unwrap_or(u32::MAX)),
-            source_file: file.id(),
-            functions,
-        });
-    }
-    if !errors.is_exhausted() {
-        verify_call_graph(&modules, &call_edges, &mut errors);
-    }
-    if !errors.is_empty() {
-        return Err(errors.finish());
-    }
-
-    ir::verify(
-        raw::Program { entry_module: raw::ModuleId(input.entry().index()), modules: raw_modules },
-        sources,
-        input.entry(),
-    )
+    compose::lower(input, None)
 }
 
 fn run_phase<T>(errors: &mut Errors<'_>, phase: impl FnOnce(&mut Errors<'_>) -> T) -> Option<T> {

@@ -19,6 +19,7 @@ use std::{
 };
 
 pub use framing::{FrameError, MAX_LSP_MESSAGE_BYTES, read_frame, write_frame};
+use server::NativeOnly;
 pub use server::{MAX_OUTSTANDING_REQUESTS, Outgoing, RevisionCompiler, Server};
 use zryna_driver::diagnostic_sessions::ToolingCompiler;
 
@@ -75,6 +76,18 @@ fn serve(compiler: ToolingCompiler, workspace_root: Option<&Path>) -> Result<(),
     if let Some(root) = workspace_root {
         server.configure_workspace_root(root)?;
     }
+    run_transport(server)
+}
+
+/// Runs the opt-in check-only language server below a trusted workspace root.
+///
+/// # Errors
+/// Rejects unsafe roots or malformed and incomplete stdio sessions.
+pub fn run_native_check_stdio(workspace_root: &Path) -> Result<(), String> {
+    run_transport(Server::<NativeOnly>::new_native(workspace_root)?)
+}
+
+fn run_transport(mut server: Server<impl RevisionCompiler>) -> Result<(), String> {
     let (sender, receiver) = mpsc::sync_channel(32);
     let reader = thread::spawn(move || {
         let mut input = BufReader::new(io::stdin());
