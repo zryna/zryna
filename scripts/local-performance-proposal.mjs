@@ -4,7 +4,7 @@ try {
   const [command, compiler, variant = 'correct', approval] = process.argv.slice(2);
   if (!compiler || !['plan', 'trial'].includes(command) || process.argv.length > 6
     || command === 'plan' && approval !== undefined || command === 'trial' && !approval) {
-    throw new Error('usage: local-performance-proposal.mjs plan|trial ABS_COMPILER correct|wrong [APPROVAL]');
+    throw new Error('usage: local-performance-proposal.mjs plan|trial ABS_COMPILER correct|wrong|cached|interrupted [APPROVAL]');
   }
   const configuration = await inspect(compiler, variant);
   if (command === 'plan') {

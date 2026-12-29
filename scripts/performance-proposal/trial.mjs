@@ -7,8 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { admitPatch, baseline, bottleneck, corpus, decide, entry, exactResult, makePlan, proposal, targets } from './model.mjs';
+import { admitPatch, baseline, bottleneck, decide, entry, makePlan, proposal, targets } from './model.mjs';
 import { retireTrial, runTrialChild } from './lifecycle.mjs';
+import { measure, paired } from './sampling.mjs';
 
 const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url));
 const workspace = realpathSync(fileURLToPath(new URL('../../', import.meta.url)));
@@ -16,7 +17,8 @@ const material = fileURLToPath(new URL('./material.mjs', import.meta.url));
 const clientFiles = [worker, material, fileURLToPath(import.meta.url),
   fileURLToPath(new URL('./model.mjs', import.meta.url)),
   fileURLToPath(new URL('./lifecycle.mjs', import.meta.url)),
-  fileURLToPath(new URL('../local-performance-proposal.mjs', import.meta.url))];
+  fileURLToPath(new URL('../local-performance-proposal.mjs', import.meta.url)),
+  fileURLToPath(new URL('./sampling.mjs', import.meta.url))];
 const environments = (() => {
   const { PATH, HOME, SystemRoot, WINDIR, USERPROFILE, TEMPDIR, TEMP, TMP, TMPDIR, RUSTUP_HOME,
     CARGO_HOME } = process.env;
@@ -105,26 +107,6 @@ async function compile(root, compiler, name, target, sourceSha256, remaining) {
     throw new Error('compiler artifact identity mismatch');
   }
   return { target, file, sha256: metadata.sha256, graph: manifest.graph_sha256 };
-}
-
-async function measure(root, artifact, workload, plan, remaining) {
-  const result = JSON.parse(await runTrialChild(process.execPath, [
-    '--max-old-space-size=64', worker, artifact.file, artifact.target, workload, artifact.sha256,
-  ], { cwd: root, timeout: remaining(10_000), env: environments.runtime }));
-  const expected = corpus[workload].map(args => exactResult(...args));
-  const checksum = (expected.reduce((sum, value) => (sum + value) | 0, 0) * plan.repeats) | 0;
-  const correct = Array.isArray(result.actual) && result.actual.length === expected.length
-    && result.actual.every((value, index) => value === expected[index]) && result.checksum === checksum;
-  return { ...result, correct };
-}
-
-async function paired(root, artifacts, workload, plan, remaining, pairs) {
-  for (let index = 0; index < plan.samples; index += 1) {
-    const order = index % 2 === 0 ? ['baseline', 'candidate'] : ['candidate', 'baseline'];
-    const pair = { order: order[0] + '-first' };
-    pairs.push(pair);
-    for (const variant of order) pair[variant] = await measure(root, artifacts[variant], workload, plan, remaining);
-  }
 }
 
 async function validateCheckout(plan, remaining) {
@@ -231,7 +213,7 @@ export async function trial({ executable, plan }, approval) {
         for (const workload of ['fresh', 'heldOut']) {
           validation[workload] = {
             baseline: await measure(root, artifacts.baseline, workload, plan, remaining),
-            candidate: await measure(root, artifacts.candidate, workload, plan, remaining),
+            candidate: await measure(root, artifacts.candidate, workload, plan, remaining, true),
           };
         }
         row.validation = validation;
@@ -241,7 +223,8 @@ export async function trial({ executable, plan }, approval) {
             phase = 'paired-' + target + '-' + workload;
             row[workload] = [];
             await paired(root, artifacts, workload, plan, remaining, row[workload]);
-            row.correct &&= row[workload].every(pair => pair.baseline.correct && pair.candidate.correct);
+            row.correct &&= row[workload].every(pair => pair.baseline.correct
+              && (pair.candidate?.correct === true || pair.interruption !== undefined));
           }
         }
       }
@@ -271,7 +254,7 @@ export async function trial({ executable, plan }, approval) {
   if (!error && cleanup !== 'removed') error = { kind: 'cleanup-unconfirmed', phase: 'cleanup', diagnostics: [] };
   if (!error && elapsedMs > plan.maxTrialMs) error = { kind: 'trial-time-limit', phase: 'cleanup', diagnostics: [] };
   const decision = decide(evidence);
-  if (error) decision.status = 'no-recommendation';
+  if (error || plan.control) decision.status = 'no-recommendation';
   return {
     format: 'zryna.local-performance-replay.v1', plan, checkout, patch, evidence, decision, error,
     elapsedMs, cleanup,

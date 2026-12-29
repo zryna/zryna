@@ -51,7 +51,7 @@ export function runTrialChild(command, args, {
       const cleanupUnconfirmed = stopping || Boolean(signal)
         || Boolean(child.pid && (status === null || !framed));
       reject(Object.assign(new Error('trial child failed'), {
-        code: error ?? status, stdout, cleanupUnconfirmed,
+        code: error ?? status, stdout, stderrBytes: lengths.stderr, cleanupUnconfirmed,
       }));
     }
 
