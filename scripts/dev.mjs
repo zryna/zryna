@@ -8,7 +8,7 @@ import { semantic } from './dev/semantic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const usage = [
-  'node scripts/dev.mjs contract [id|path]',
+  'node scripts/dev.mjs contract [id|path] [--proof OFFSET]',
   'node scripts/dev.mjs context <name|path[:line]> [--scope <member|directory>] [--compact | --evidence | --around 1..20]',
   '    [--tokens 256..8192] [--offset N --revision HASH] [--delta < previous.json]',
   'node scripts/dev.mjs semantic ENTRY --binary EXE [--symbol NAME|PATH::NAME] [--tokens 256..8192] [--hints]',
@@ -40,9 +40,9 @@ function number(value, min, max) {
 
 async function main(command, args) {
   if (command === 'contract') {
-    const [key] = parse(args, []);
+    const [key, { proof }] = parse(args, ['proof']);
     const { contract } = await import('./dev/contract.mjs');
-    return contract(root, key);
+    return contract(root, key, number(proof, 0, 9999));
   }
   if (command === 'ci') {
     const [run, { sha, attempt, wait }] = parse(args, ['sha', 'attempt', 'wait']);

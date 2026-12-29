@@ -3,7 +3,7 @@ import test from 'node:test';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { affected, graph, impact, workspace } from '../scripts/dev/workspace.mjs';
 import { contract } from '../scripts/dev/contract.mjs';
 import { context, delta } from '../scripts/dev/context.mjs';
@@ -232,4 +232,43 @@ test('contract navigation is bounded and cannot qualify declared coverage', () =
   assert(page('tests/m2-conformance-v1.json').ids.includes(id));
   assert(page('docs/CLI.md').ids.length > 1);
   assert.throws(() => page('../docs/CLI.md'), /unknown contract/);
+});
+
+test('contract proof pages cover every pinned reference in order within the wire budget', () => {
+  const root = join(import.meta.dirname, '..');
+  const { rows } = JSON.parse(readFileSync(join(root, 'tests/stability-contract-coverage-v2.json')));
+  for (const row of rows) {
+    const source = { inputs: row.fixture_or_proof_inputs, owners: row.existing_proof_owners };
+    const seen = new Set();
+    let offset = 0;
+    do {
+      const page = contract(root, row.id, offset);
+      assert.equal(page.proofQualified, false);
+      assert.equal(page.closureStatus, 'blocked');
+      assert.equal(page.offset, seen.size);
+      assert(page.items.length && Buffer.byteLength(JSON.stringify(page)) + 1 <= 768);
+      for (const [path, text] of page.items) {
+        assert(!seen.has(path));
+        assert.equal(typeof text, 'string');
+        assert.equal(path.split('.').reduce((value, part) => value[part], source), text);
+        seen.add(path);
+      }
+      offset = page.next;
+    } while (offset !== null);
+    const count = item => typeof item === 'string' ? 1 :
+      Object.values(item).reduce((total, value) => total + count(value), 0);
+    assert.equal(seen.size, count(source));
+  }
+  assert.throws(() => contract(root, 'docs/CLI.md', 0), /reviewed rule ID/);
+  assert.throws(() => contract(root, rows[0].id, 9999), /unknown proof offset/);
+});
+
+test('invalid contract inventory reveals neither local paths nor malformed content', t => {
+  const root = mkdtempSync(join(tmpdir(), 'contract-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'tests'));
+  const reject = () => assert.throws(() => contract(root), { message: 'reviewed contract inventory unavailable' });
+  reject();
+  writeFileSync(join(root, 'tests/stability-contract-coverage-v2.json'), 'private-sample');
+  reject();
 });

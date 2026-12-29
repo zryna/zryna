@@ -77,7 +77,11 @@ Each row links an implementation, nearby evidence and a guide.
 Run `node scripts/dev.mjs contract` for the reviewed contract IDs. Supply an exact authority,
 fixture or owner path such as `docs/CLI.md` to narrow the list. Use
 `node scripts/dev.mjs contract m2-control-flow-modules` for the proposed rule, references
-and proof owners. Each reply stays within 256 estimated tokens. This reads the pinned
+and proof owners. Append `--proof 0` to an ID query for exact fixture paths and test
+references. Follow `next` as the next offset until it is null. Each pair gives a zero-based
+field path and its value. The roots `inputs` and `owners` refer to that rule's proof inputs
+and owner records. Commands are data only. Each reply stays within 256 estimated tokens.
+This reads the pinned
 [planning index](../tests/stability-contract-coverage-v2.json). It does not inspect live
 materials, run tests or qualify a release. Owner labels can be descriptions.
 
