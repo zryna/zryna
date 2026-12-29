@@ -51,3 +51,18 @@ test('retains a blocked handoff and rejects downstream claims after that mismatc
   assert.equal(result.results[0].status, 'handoff-blocked');
   assert.deepEqual(result.missingClean, [linux, windows]);
 });
+
+test('contradictory reports for an enrolled host withhold clean coverage', () => {
+  const wrongHandoff = report(hosts[0]);
+  wrongHandoff.setup[1] = null;
+  const noInstall = report(hosts[0]);
+  noInstall.rows.install = { status: 'not run' };
+  for (const [conflict, status] of [
+    [wrongHandoff, 'workflow-after-handoff-mismatch'],
+    [noInstall, 'workflow-before-install'],
+  ]) {
+    const result = inspectPilot(review, [...hosts.map(report), conflict]);
+    assert.deepEqual(result.results.map(row => row.status), ['duplicate-host', 'fixed-workflows-reported', status]);
+    assert.deepEqual(result.missingClean, [linux]);
+  }
+});

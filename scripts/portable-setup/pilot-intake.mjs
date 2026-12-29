@@ -72,8 +72,10 @@ function examine(report, review, hosts) {
     report.source.every((value, index) => value === review.source[index]);
   const install = report.rows.install.status;
   const laterRun = workflows.slice(1).some(name => ['pass', 'fail'].includes(report.rows[name].status));
-  if (!handoff && (install !== 'blocked' || laterRun)) return { status: 'workflow-after-handoff-mismatch' };
-  if (install !== 'pass' && laterRun) return { status: 'workflow-before-install' };
+  if (!handoff && (install !== 'blocked' || laterRun)) {
+    return { host, status: 'workflow-after-handoff-mismatch' };
+  }
+  if (install !== 'pass' && laterRun) return { host, status: 'workflow-before-install' };
   const followUp = workflows.filter(name => report.rows[name].status !== 'pass')
     .map(name => ({ name, ...report.rows[name] }));
   const status = !handoff ? 'handoff-blocked' : followUp.length ? 'follow-up-needed' : 'fixed-workflows-reported';
@@ -90,7 +92,7 @@ export function inspectPilot(review, reports) {
   }
   const results = checked.map(({ host, result, status }, index) => ({
     report: index + 1,
-    ...(host ? tally.get(host.id) > 1 ? { status: 'duplicate-host' } : result : { status }),
+    ...(result && tally.get(host.id) > 1 ? { status: 'duplicate-host' } : result ?? { status }),
   }));
   const missingClean = targets.filter(target => !results.some(row =>
     row.target === target && row.clean && row.status === 'fixed-workflows-reported'));
