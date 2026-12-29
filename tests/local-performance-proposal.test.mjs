@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
+import './performance-proposal-controls.test.mjs';
 import {
   admitPatch, baseline, corpus, decide, entry, exactResult, makePlan, proposal, samples, targets,
 } from '../scripts/performance-proposal/model.mjs';
@@ -13,7 +14,7 @@ import { trial, verifyBuildSource, verifyMaterial } from '../scripts/performance
 import { retireTrial, runTrialChild } from '../scripts/performance-proposal/lifecycle.mjs';
 
 const digest = 'a'.repeat(64);
-const configuration = makePlan('b'.repeat(40), digest, 'correct', Array(6).fill(digest));
+const configuration = makePlan('b'.repeat(40), digest, 'correct', Array(7).fill(digest));
 
 const measure = (ns, rssKiB) => ({ ns, rssKiB, correct: true });
 const pair = index => ({
@@ -214,7 +215,7 @@ test('compiler cleanup failure preserves the original diagnostic and private che
   const module = join(repo, 'scripts', 'performance-proposal', 'trial.mjs');
   mkdirSync(dirname(module), { recursive: true });
   copyFileSync(new URL('local-performance-proposal.mjs', source), join(repo, 'scripts', 'local-performance-proposal.mjs'));
-  for (const name of ['trial', 'model', 'lifecycle', 'worker', 'material']) {
+  for (const name of ['trial', 'model', 'lifecycle', 'worker', 'material', 'sampling']) {
     const file = name + '.mjs';
     copyFileSync(new URL('performance-proposal/' + file, source), join(dirname(module), file));
   }
@@ -236,7 +237,7 @@ test('compiler cleanup failure preserves the original diagnostic and private che
 
   const { inspect, trial: run } = await import(pathToFileURL(module).href);
   const reviewed = await inspect(process.execPath, 'correct');
-  assert.equal(reviewed.plan.clientSha256.length, 6);
+  assert.equal(reviewed.plan.clientSha256.length, 7);
   const helper = readFileSync(join(dirname(module), 'lifecycle.mjs'));
   assert(reviewed.plan.clientSha256.includes(createHash('sha256').update(helper).digest('hex')));
   const result = await run(reviewed, reviewed.plan.approval);
