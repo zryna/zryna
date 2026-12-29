@@ -116,10 +116,11 @@ export class SampleWorkspace {
         history.push(entry);
         if (this.#current !== current) return report('source-changed');
         if (isDeepStrictEqual(current.files, files)) return report('already-applied');
+        if (captureBuild) entry.phases = [];
         const attemptStarted = captureBuild ? performance.now() : 0;
         try {
           entry.result = await verify(this.#tools.compiler, expected.tools, files[file], expected.task.examples, active,
-            { captureBuild });
+            { captureBuild, phases: entry.phases });
         } catch (error) {
           if (!(error instanceof VerificationFailure) || error.reason !== 'compiler-rejected') throw error;
           entry.result = { build: error.phase === 'run', checked: 0, correct: false,

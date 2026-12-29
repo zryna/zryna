@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { changes } from '../scripts/dev/project-sample.mjs';
 import { projectBuildEvidence } from '../scripts/dev/project-build-evidence.mjs';
+import { verify } from '../scripts/dev/project-check.mjs';
 import { projectTrace } from '../scripts/dev/project-trace.mjs';
 import { digest } from '../scripts/dev/workspace.mjs';
 
@@ -45,7 +46,9 @@ test('the fixed project pair keeps rejected attempts and missing clean compariso
     };
     const report = await projectTrace(workspace, tools, {
       signal: stop.signal,
-      rebuild: async (source, rows) => {
+      rebuild: async (source, rows, signal, phases) => {
+        signal.throwIfAborted();
+        phases.push({ phase: 'build', elapsedMs: 3 });
         log.push(source);
         return { correct: true, checked: rows.length,
           buildEvidence: mode === 'missing' ? null : { artifactSha256: digest(source) } };
@@ -58,6 +61,9 @@ test('the fixed project pair keeps rejected attempts and missing clean compariso
     } else {
       assert.deepEqual(log, ['subtract', 'positive', changes.subtract, changes.positive]);
       assert.equal(report.summary.attempts, 3);
+      for (const stage of report.stages) {
+        assert.deepEqual(stage.clean.phases, [{ phase: 'build', elapsedMs: 3 }]);
+      }
       assert.equal(report.summary.cleanAgreement, mode === 'verified' ? 2 : 0);
     }
     assert.equal(report.status, { verified: 'passed', missing: 'failed', interrupted: 'interrupted' }[mode]);
@@ -83,4 +89,20 @@ test('build receipts bind the reviewed input and actual JavaScript bytes', t => 
   assert.equal(projectBuildEvidence(root, '../other.json', entry, changes.subtract), null);
   writeFileSync(join(root, bundle, artifact), 'y');
   assert.equal(projectBuildEvidence(root, output, entry, changes.subtract), null);
+});
+
+test('cancelled checkout records only reached phases without paths or process output', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'zr-timing-'));
+  t.after(() => rmSync(root, { recursive: true }));
+  const file = join(root, 'fixture');
+  writeFileSync(file, 'fixture');
+  const phases = [];
+  const work = verify(file, { compiler: digest('fixture') }, '', [], AbortSignal.abort(),
+    { captureBuild: true, phases });
+  await assert.rejects(work, error => error.phase === 'checkout' && error.reason === 'cancelled');
+  assert.deepEqual(phases.map(row => row.phase), ['prepare', 'checkout', 'cleanup']);
+  for (const row of phases) {
+    assert.deepEqual(Object.keys(row), ['phase', 'elapsedMs']);
+    assert(Number.isSafeInteger(row.elapsedMs) && row.elapsedMs >= 0);
+  }
 });

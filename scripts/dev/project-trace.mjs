@@ -76,9 +76,10 @@ async function replay(stage, accepted, rebuild, signal) {
     return;
   }
   const start = performance.now();
+  const phases = [];
   const budget = AbortSignal.any([signal, AbortSignal.timeout(accepted.maximumMs)]);
   try {
-    const result = await rebuild(accepted.source, accepted.examples, budget);
+    const result = await rebuild(accepted.source, accepted.examples, budget, phases);
     const receipt = result.buildEvidence ?? null;
     const clean = { agreement: null, elapsedMs: elapsed(start), receipt, checked: result.checked };
     if (budget.aborted || performance.now() - start >= accepted.maximumMs) {
@@ -95,6 +96,8 @@ async function replay(stage, accepted, rebuild, signal) {
   } catch (error) {
     stage.clean = { agreement: null, elapsedMs: elapsed(start),
       ...failure(error, 'clean-replay'), ...(signal.aborted && { reason: 'interrupted' }) };
+  } finally {
+    if (phases.length) stage.clean.phases = phases;
   }
 }
 
@@ -148,8 +151,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const bindings = identity(values);
     const report = await projectTrace(new SampleWorkspace(values), bindings, {
       signal: interrupt.signal,
-      rebuild: (source, examples, signal) => verify(values.compiler, bindings, source, examples, signal,
-        { captureBuild: true }),
+      rebuild: (source, examples, signal, phases) => verify(values.compiler, bindings, source, examples, signal,
+        { captureBuild: true, phases }),
     });
     console.log(JSON.stringify(report, null, 2));
     if (report.status !== 'passed') process.exitCode = report.status === 'interrupted' ? 130 : 1;

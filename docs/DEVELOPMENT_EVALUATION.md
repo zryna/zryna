@@ -118,6 +118,12 @@ estimates, times and failures. Failed creation leaves the update unrun. After th
 fresh checkouts rebuild and recheck each accepted source. Agreement requires matching source,
 manifest and JavaScript byte digests.
 
+Inspect each attempt's `phases` and the independent `clean.phases` before diagnosing a slow check.
+They record preparation, local checkout, source staging, build, receipt readback, individual
+runs and cleanup in execution order. Each duration uses the host's monotonic clock, rounded up
+to milliseconds. A failed attempt includes only phases entered. No paths, arguments or command
+output are collected in the timing rows. Read the failure and retention flags separately.
+
 Keep each host's trace separate from the lexical comparison. Peak RSS covers the collector.
 Exit 0 records two agreeing stages, exit 1 a failed or incomplete trace, exit 130 an interruption,
 and exit 2 invalid launch inputs.

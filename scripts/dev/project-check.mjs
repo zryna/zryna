@@ -88,11 +88,20 @@ export async function projectCommand(cwd, executable, args, signal, phase) {
 }
 
 // Every proposal is built in a clean local checkout. Only fixed, typed scalar calls are allowed.
-export async function verify(trusted, tools, source, examples, signal, { captureBuild = false } = {}) {
+export async function verify(trusted, tools, source, examples, signal, { captureBuild = false, phases } = {}) {
   const evidence = { build: false, checked: 0, correct: false };
   let scratch;
   let scratchRetained = false;
   let phase = 'prepare';
+  let started = phases ? performance.now() : 0;
+  function advance(next) {
+    if (phases) {
+      const now = performance.now();
+      phases.push({ phase, elapsedMs: Math.ceil(now - started) });
+      started = now;
+    }
+    phase = next;
+  }
   try {
     scratch = mkdtempSync(join(tmpdir(), 'zr-app-'));
     const root = join(scratch, 'checkout');
@@ -101,15 +110,15 @@ export async function verify(trusted, tools, source, examples, signal, { capture
     if (pinFile(compiler, 256 * 1024 * 1024).sha256 !== tools.compiler) {
       throw new VerificationFailure(phase, 'compiler-changed');
     }
-    phase = 'checkout';
+    advance('checkout');
     await projectCommand(scratch, 'git', ['-c', 'core.autocrlf=false', 'clone', '--quiet', '--template=',
       '--local', '--no-hardlinks', '--no-tags', '--', checkout, root], signal, phase);
     if (commit(root, 'HEAD') !== tools.checkout) throw new VerificationFailure(phase, 'checkout-changed');
-    phase = 'stage-source';
+    advance('stage-source');
     mkdirSync(join(root, sample));
     writeFileSync(join(root, sample, 'main.zry'), source, { flag: 'wx', mode: 0o600 });
     async function call(operation, suffix, extra) {
-      phase = operation;
+      advance(operation);
       const args = [operation, sample + '/main.zry', '--target', target, '--profile', 'control-flow-v1',
         '--provider', 'native', '--name', 'sample-' + suffix, '--json', ...extra];
       const response = resultJson(await projectCommand(root, compiler, args, signal, phase), phase);
@@ -122,6 +131,7 @@ export async function verify(trusted, tools, source, examples, signal, { capture
     const built = await call('build', 'clean', []);
     evidence.build = true;
     if (captureBuild) {
+      advance('readback');
       evidence.buildEvidence = projectBuildEvidence(root, built.manifest, sample + '/main.zry', source);
     }
     for (const { args, expected } of examples) {
@@ -145,12 +155,15 @@ export async function verify(trusted, tools, source, examples, signal, { capture
     }
     throw new VerificationFailure(phase, signal.aborted ? 'cancelled' : 'unavailable');
   } finally {
-    if (scratch && !scratchRetained) {
-      try {
+    try {
+      if (scratch && !scratchRetained) {
+        advance('cleanup');
         rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
-      } catch {
-        throw new VerificationFailure('cleanup', 'remove-failed', undefined, { scratchRetained: true });
       }
+    } catch {
+      throw new VerificationFailure('cleanup', 'remove-failed', undefined, { scratchRetained: true });
+    } finally {
+      advance(null);
     }
   }
 }
