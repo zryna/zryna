@@ -46,6 +46,8 @@ function preview() {
     throw new Error('invalid task options');
   }
   const input = request();
+  const [selectedPath] = symbol.split('::', 1);
+  if (input.allowedFiles?.some(path => path !== selectedPath)) throw new Error('invalid task request');
   let page;
   try {
     const project = workspace(fileURLToPath(new URL('../../', import.meta.url)));

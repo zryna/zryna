@@ -48,6 +48,20 @@ test('reviewed multilingual intents normalize to the same task without copying u
   }
 });
 
+test('mixed-language goals use UTF-8 limits and stay outside the packet', () => {
+  const mixed = 'गुम संख्या खोजो | find the missing addend | sample-secret';
+  const remaining = 512 - Buffer.byteLength(mixed);
+  const goal = mixed + 'क'.repeat(Math.floor(remaining / 3)) + 'x'.repeat(remaining % 3);
+  assert.equal(Buffer.byteLength(goal), 512);
+  const packet = build({ goal });
+  assert.equal(packet.status, 'unresolved');
+  assert.equal(packet.goal, null);
+  assert.doesNotMatch(JSON.stringify(packet), /गुम|sample-secret/);
+  assert.deepEqual(build({ goal }), packet);
+  assert.equal(packet.estimatedTokens, Math.ceil((Buffer.byteLength(JSON.stringify(packet)) + 1) / 3));
+  assert.throws(() => build({ goal: goal + 'x' }), /invalid task request/);
+});
+
 test('unresolved intent, scope, typed contradictions and missing examples cannot authorize a task', () => {
   for (const change of [
     { allowedFiles: [] }, { goal: 'verify-examples' }, { examples: [{ args: [1, 2], expected: 3 }] },
@@ -99,6 +113,35 @@ test('stale, ambiguous and incomplete snapshots reject and estimated budgets nev
   assert(small.estimatedTokens < tokens);
 });
 
+const taskTool = fileURLToPath(new URL('../scripts/dev/task.mjs', import.meta.url));
+
+function runTask({ entry, symbol, binary }, snapshot, input, extra = []) {
+  return spawnSync(process.execPath,
+    [taskTool, entry, '--binary', binary, '--symbol', symbol, '--revision', snapshot, ...extra],
+    { input, encoding: 'utf8', timeout: 30000 });
+}
+
+test('invalid scope and oversized input fail before the helper', t => {
+  const root = mkdtempSync(join(tmpdir(), 'task-boundary-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const query = { entry, symbol, binary: join(root, 'missing-helper.exe') };
+  const mixed = JSON.stringify({ ...request, goal: 'गुम संख्या खोजो | find the missing addend',
+    allowedFiles: ['another.zry'] });
+  const limit = 'क'.repeat(2730) + '\r\n';
+  assert.equal(Buffer.byteLength(limit), 8192);
+
+  for (const [input, error] of [
+    [mixed, 'invalid task request'],
+    [limit, 'expected one compact zryna.task-request.v1 record'],
+    [limit + 'x', 'task request exceeds 8192 bytes'],
+  ]) {
+    const result = runTask(query, revision, input);
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr.trimEnd(), error);
+  }
+});
+
 const binary = process.env.ZRYNA_SEMANTIC_EXAMPLE;
 test('source comments stay outside instructions and editing an imported file invalidates the snapshot',
   { skip: !binary }, t => {
@@ -126,17 +169,22 @@ test('source comments stay outside instructions and editing an imported file inv
 test('checkout command emits a complete packet or a bounded rejection without echoing input',
   { skip: !binary }, () => {
     const target = 'tests/m4-fixtures/scalar-core/main.zry';
-    const tool = fileURLToPath(new URL('../scripts/dev/task.mjs', import.meta.url));
     const query = { entry: target, symbol: target + '::add_i32', binary };
     const project = { root: fileURLToPath(new URL('../', import.meta.url)), registryHash: revision };
     const current = semantic(project, query).sourceRevision;
-    const run = (input, extra = [], snapshot = current) => spawnSync(process.execPath,
-      [tool, target, '--binary', binary, '--symbol', query.symbol, '--revision', snapshot, ...extra],
-      { input, encoding: 'utf8', timeout: 30000 });
+    const run = (input, extra = [], snapshot = current) => runTask(query, snapshot, input, extra);
     const raw = JSON.stringify({ ...request, allowedFiles: [target] });
     const full = run(raw + '\r\n');
     assert.equal(full.status, 0, full.stderr);
     const packet = JSON.parse(full.stdout);
+    const imported = 'tests/m4-fixtures/scalar-core/modules/choose.zry';
+    const importedQuery = { ...query, symbol: imported + '::add_i32' };
+    const importedRequest = { ...request, allowedFiles: [imported] };
+    const selected = runTask(importedQuery, current, JSON.stringify(importedRequest));
+    assert.equal(selected.status, 0, selected.stderr);
+    assert.equal(JSON.parse(selected.stdout).declaration.path, imported);
+    assert.equal(runTask(importedQuery, current,
+      JSON.stringify({ ...importedRequest, goal: 'लुप्त योगपद ज्ञात करें' })).stdout, selected.stdout);
     assert.equal(run(raw, ['--text']).stdout.trimEnd(), packet.prompt);
     assert.equal(run(raw).stdout, full.stdout);
     assert.equal(JSON.parse(run(raw, ['--tokens', '256']).stdout).status, 'over-budget');

@@ -52,6 +52,9 @@ and unknown fields are rejected. Only `format` is mandatory for an unresolved pr
 | `allowedFiles` | Zero or one portable relative `.zry` path matching the explicitly selected declaration. An empty scope needs clarification. This field grants no write permission. |
 | `examples` | Up to 12 objects with `args` and `expected`. Values must be booleans or signed 32-bit integers. Negative zero is rejected. Up to 16 arguments are checked against the actual parameter order. |
 
+A goal may occupy up to 512 UTF-8 bytes. An allowed file must match the file in
+`--symbol` before the semantic query starts.
+
 For example, `{"args":[2,4],"expected":2}` is one expectation. Contradictory examples,
 incompatible signatures and missing requirements produce `unresolved`. Resolve every
 question before acting on the task. The tool never interprets arbitrary natural language
