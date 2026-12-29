@@ -71,7 +71,7 @@ test('an unavailable build reports its phase and reason without including comman
   assert.deepEqual(instance.current.files, {});
 });
 
-test('clean creation, bounded repair, update, idempotence, rollback and concurrent edits', real, async () => {
+test('clean creation, bounded repair, update, idempotence, rollback and concurrent edits', real, async t => {
   const instance = sample();
   const wrong = proposal(changes.reverse);
   const failed = instance.plan('subtract', [wrong, proposal(changes.subtract)], { check: true, attempts: 1 });
@@ -101,12 +101,52 @@ test('clean creation, bounded repair, update, idempotence, rollback and concurre
   assert.equal(instance.current, before);
 
   const update = plan(instance, 'positive', changes.positive);
-  const updated = await instance.apply(update, allow(update));
+  await t.test('failed, interrupted and expired updates preserve the accepted workspace', async t => {
+    const rejected = plan(instance, 'positive', changes.reverse);
+    const failure = await instance.apply(rejected, allow(rejected));
+    assert.equal(failure.status, 'no-passing-proposal');
+    assert.equal(failure.history[0].result.reason, 'incorrect-result');
+    assert.equal(instance.current, before);
+
+    const stop = new AbortController();
+    const pending = instance.apply(update, { ...allow(update), signal: stop.signal });
+    stop.abort();
+    const interrupted = await pending;
+    assert.equal(interrupted.status, 'interrupted');
+    assert.equal(interrupted.failure.reason, 'cancelled');
+    assert.equal(instance.current, before);
+
+    const start = performance.now();
+    let calls = 0;
+    const clock = t.mock.method(performance, 'now', () => start + (calls++ ? update.maximumMs : 0));
+    const expired = await instance.apply(update, allow(update)).finally(() => clock.mock.restore());
+    assert.equal(expired.status, 'budget-exhausted');
+    assert.deepEqual(expired.failure, { phase: 'planning', reason: 'deadline' });
+    assert.equal(instance.current, before);
+    assert.deepEqual(instance.previewRollback(), creationUndo);
+  });
+
+  const updated = await instance.apply(update, { ...allow(update), captureBuild: true });
   assert.equal(updated.status, 'accepted', JSON.stringify(updated));
   assert.equal(updated.history[0].result.checked, 5);
   assert.equal(updated.history[0].result.build, true);
   assert.match(instance.current.files['README.md'], /missing\(5, 2\).*returns .0/);
   assert.deepEqual(JSON.parse(instance.current.files['examples.json']), update.task.examples);
+  const [attempt] = updated.history;
+  assert.equal(updated.estimatedContextTokens, update.task.estimatedTokens);
+  assert.equal(attempt.bytes, Buffer.byteLength(changes.positive));
+  assert(attempt.phases.some(row => row.phase === 'build'));
+  for (const elapsed of [updated.elapsedMs, attempt.elapsedMs, ...attempt.phases.map(row => row.elapsedMs)]) {
+    assert(Number.isSafeInteger(elapsed) && elapsed >= 0);
+  }
+
+  const acceptedUpdate = instance.current;
+  await assert.rejects(instance.apply(update, allow(update)), /stale/);
+  const updateRerun = plan(instance, 'positive', changes.positive);
+  const replay = await instance.apply(updateRerun, allow(updateRerun));
+  assert.equal(replay.status, 'already-applied');
+  assert.equal(replay.history[0].result, undefined);
+  assert.equal(instance.current, acceptedUpdate);
   const revision = instance.current.revision;
   const undo = instance.previewRollback();
   assert.equal(undo.revision, revision);
