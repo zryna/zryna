@@ -92,7 +92,6 @@ export async function watch(root, options, emit, signal) {
       checked = await check.check(task.revision, task.snapshot);
       if (!current()) return;
     } catch (error) {
-      if (error.code === 'cleanup-unconfirmed') throw error;
       if (!loopStop.signal.aborted && revision === task.revision) {
         emit({ event: 'unavailable', revision: task.revision, error: error.message });
       }

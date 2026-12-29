@@ -31,13 +31,8 @@ export function processResult(root, executable, args) {
       if (length <= OUTPUT_LIMIT) out.push(bytes);
     });
     process.on('close', (status, signal) => {
-      if (signal !== null || status === null || status === CLEANUP_EXIT_STATUS) {
-        fail(cleanupUnconfirmed('compiler could not confirm cleanup'));
-      } else if (length > OUTPUT_LIMIT) {
-        fail(cleanupUnconfirmed('compiler process closed without a bounded result'));
-      } else {
-        done({ status, text: Buffer.concat(out).toString('utf8') });
-      }
+      const text = length <= OUTPUT_LIMIT ? Buffer.concat(out).toString('utf8') : null;
+      done({ status, signal, text });
     });
   });
 }
@@ -53,7 +48,7 @@ function checkBody(result, entry) {
 
 export async function cold(root, executable, entry) {
   const { status, text } = await processResult(root, executable, [entry]);
-  if (status !== 0 && status !== 1) throw new Error('cold native check unavailable');
+  if (text === null || (status !== 0 && status !== 1)) throw new Error('cold native check unavailable');
   const result = checkBody(JSON.parse(text), entry);
   if ((result.graph !== null) !== (status === 0)) throw new Error('inconsistent native check response');
   return { mode: 'cold', result };
@@ -165,7 +160,11 @@ export async function observe(root, options, command, stem, expectedRevision) {
   if (command === 'run') prior.push('--export', exported, ...args.map(argument => '--arg=' + argument));
   let retainBundle = false;
   try {
-    const { text, status } = await processResult(root, compiler, [command, entry, ...prior]);
+    const { text, status, signal } = await processResult(root, compiler, [command, entry, ...prior]);
+    if (signal !== null || status === null || status === CLEANUP_EXIT_STATUS) {
+      throw cleanupUnconfirmed('compiler could not confirm cleanup');
+    }
+    if (text === null) throw cleanupUnconfirmed('compiler process closed without a bounded result');
     const response = compilerResponse(text, status, command);
     if (status !== 0) {
       if (existsSync(bundle)) throw new Error('failed compiler invocation left a bundle');

@@ -92,6 +92,33 @@ for (const mode of ['exit-6', 'signal', 'unframed-exit']) {
   });
 }
 
+test('cancelling watch during an interrupted cold check reports cancellation', { timeout: 6000 }, async t => {
+  const { root, source, ready, options } = fixture(t, 'confirmed');
+  const stopped = join(root, 'stop-checker');
+  writeFileSync(source, `
+    const fs = require('node:fs');
+    fs.writeFileSync(${JSON.stringify(ready)}, '');
+    const deadline = Date.now() + 3000;
+    const wait = setInterval(() => {
+      if (fs.existsSync(${JSON.stringify(stopped)})) process.kill(process.pid, 'SIGTERM');
+      else if (Date.now() >= deadline) clearInterval(wait);
+    }, 10);
+  `);
+  const stop = new AbortController();
+  const signal = AbortSignal.any([stop.signal, t.signal]);
+  const interrupt = setInterval(() => {
+    if (!existsSync(ready)) return;
+    clearInterval(interrupt);
+    stop.abort();
+    writeFileSync(stopped, '');
+  }, 10);
+  t.after(() => clearInterval(interrupt));
+
+  const events = [];
+  assert.equal(await watch(root, { ...options, target: undefined }, event => events.push(event), signal), 130);
+  assert.deepEqual(events.map(event => event.event), ['pending', 'cancelled']);
+});
+
 test('confirmed compiler failure permits a later restart and normal cleanup', { timeout: 6000 }, async t => {
   const { root, source, runs, options } = fixture(t, 'confirmed');
   const stop = new AbortController();
