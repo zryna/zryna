@@ -97,5 +97,25 @@ product that a JavaScript `Number` cannot represent exactly. Its signed index pr
 zero length and indices just below and at the maximum signed length. The `data-ownership-v1`
 fixtures check fixed-array literal access and the existing typed dynamic vector bounds trap.
 The Windows run also checks rejection of `native` and `all` execution with no run bundle.
-Checked contract division, overflow and runtime guards remain proposal semantics. They have
-checker fixtures and need an approved executable profile for target differential coverage.
+
+### Replay explicit guards
+
+The [guard harness](../tests/bounded-arithmetic-guards.mjs) runs a separate
+[ordinary scalar fixture](../tests/bounded-arithmetic-fixtures/guards.zry) on the same target
+matrix. Pass the same absolute compiler path as above.
+
+```text
+node tests/bounded-arithmetic-guards.mjs ABS_ZRYNA
+```
+
+The division predicate reports whether a nonzero divisor avoids the minimum-signed-integer
+case divided by −1. The bounds predicate reports index eligibility. The addition and withdrawal
+functions return 0 when the guard refuses the inputs, 1 when the admitted arithmetic matches
+the literal result supplied by the harness, and 2 when it differs. Refused addition cases
+supply the wrapped value to expose an implementation that skips the guard. A separate case
+supplies an incorrect expected sum to exercise the mismatch verdict. The harness compares every
+typed result with a fixed expected verdict.
+
+These observations cover explicit branches written in `control-flow-v1`. The division and
+bounds predicates perform no division or memory access. Executing checked-contract syntax or
+inserting guards from semantic evidence requires separate activation review and target replay.
