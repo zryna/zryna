@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +8,7 @@ import test from 'node:test';
 import {
   parseCheckoutInventory, readCheckoutInventory, recordMaterial, verifyCheckout, verifyFixtures,
 } from '../scripts/dev/evaluation-material.mjs';
+import { verifyMaterial } from '../scripts/performance-proposal/trial.mjs';
 import { freshProject, program } from '../scripts/dev/evaluation-project.mjs';
 import { commit, git } from '../scripts/structure/repository.mjs';
 
@@ -80,4 +83,58 @@ test('verification waits for a pending reader and records an unconfirmed timeout
   assert.equal(checks[0].status, 'unavailable');
   assert.equal(checks[0].reason, 'timeout');
   assert.equal(checks[0].scratchRetained, true);
+});
+
+test('checkout verification hashes full and partial batches and rejects any mismatched member', async () => {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'checkout-batch-'));
+  try {
+    mkdirSync(join(root, '.git'));
+    const rows = Array.from({ length: 9 }, (_, index) => {
+      const name = index + '.zry';
+      const value = Buffer.alloc(index ? 65536 + index : 0, 65 + index);
+      writeFileSync(join(root, name), value);
+      const hash = createHash('sha1').update('blob ' + value.length + '\0').update(value).digest('hex');
+      return [name, value.length, '100644', hash];
+    });
+    const bytes = rows.reduce((sum, row) => sum + row[1], 0);
+    const verify = () => verifyMaterial(root, { rows, bytes }, cap => cap);
+    assert.deepEqual(await verify(), { files: rows.length, bytes });
+    for (const index of [0, 4, 8]) {
+      const original = rows[index][3];
+      rows[index][3] = '0'.repeat(40);
+      await assert.rejects(verify(), /content differs/);
+      rows[index][3] = original;
+    }
+    assert.deepEqual(await verify(), { files: rows.length, bytes });
+
+    const hook = join(root, '.git', 'observe.cjs');
+    writeFileSync(hook, `
+      const fs = require('node:fs');
+      const { open, closeSync, writeFileSync } = fs;
+      const live = new Set();
+      let started = 0;
+      fs.open = (path, flags, done) => {
+        const first = ++started === 1;
+        open(path, flags, (error, fd) => {
+          if (!error) live.add(fd);
+          if (first && require('node:path').dirname(path) === process.argv[2]) writeFileSync(path, 'changed');
+          setTimeout(done, first ? 0 : 20, error, fd);
+        });
+      };
+      fs.closeSync = fd => {
+        closeSync(fd);
+        live.delete(fd);
+      };
+      require('node:module').syncBuiltinESMExports();
+      process.on('exit', () => process.stderr.write(JSON.stringify([started, live.size])));
+    `);
+    const result = spawnSync(process.execPath, [
+      '--require', hook, 'scripts/performance-proposal/material.mjs', root,
+    ], { input: JSON.stringify(rows), encoding: 'utf8', timeout: 5000, windowsHide: true });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.deepEqual(JSON.parse(result.stderr), [4, 0]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
