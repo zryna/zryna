@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Zryna diagnostic fix preview v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "code",
+    "applicability",
+    "version",
+    "revision",
+    "checkerSha256",
+    "checkedGraph",
+    "reason",
+    "alternatives",
+    "edits",
+    "approval"
+  ],
+  "properties": {
+    "format": {
+      "const": "zryna.diagnostic-fix.v1"
+    },
+    "code": {
+      "const": "ZRYNA-F1501"
+    },
+    "applicability": {
+      "const": "exact"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "checkerSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "checkedGraph": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "reason": {
+      "const": "Use ASCII minus for the mathematical minus sign."
+    },
+    "alternatives": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "const": "Leave the source unchanged and review the expression."
+      }
+    },
+    "edits": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "start",
+          "end",
+          "before",
+          "after",
+          "sourceSha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,62}\\.zry$"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1048576
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1048576
+          },
+          "before": {
+            "const": "−"
+          },
+          "after": {
+            "const": "-"
+          },
+          "sourceSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      }
+    },
+    "approval": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  }
+}

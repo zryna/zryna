@@ -91,6 +91,17 @@ on:
       - crates/zryna-process/src/**
       - crates/zryna-windows-filesystem/Cargo.toml
       - crates/zryna-windows-filesystem/src/**
+      - scripts/dev/command-close.mjs
+      - scripts/dev/diagnostic-fix.mjs
+      - scripts/dev/local-project.mjs
+      - scripts/dev/project-check.mjs
+      - scripts/dev/project-sample.mjs
+      - scripts/dev/task.mjs
+      - scripts/dev/task-spec.mjs
+      - spec/diagnostics/diagnostic-fix-v1.schema.json
+      - tests/development-task.test.mjs
+      - tests/development-diagnostic-fix.test.mjs
+      - tests/development-local-project.test.mjs
   workflow_dispatch:
 
 concurrency:
@@ -152,3 +163,13 @@ jobs:
           $warm = Join-Path $debug "examples/incremental_check$suffix"
           $compiler = Join-Path $debug "zryna$suffix"
           node tests/development-loop-replay.mjs $cold $compiler $warm
+      - name: Verify task previews, scoped edits and project rollback
+        shell: pwsh
+        run: |
+          if ($IsLinux) { $env:TMPDIR = '/tmp' }
+          $suffix = if ($IsWindows) { '.exe' } else { '' }
+          $debug = (Resolve-Path -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'debug')).Path
+          $env:ZRYNA_SEMANTIC_EXAMPLE = (Get-Item -LiteralPath (Join-Path $debug "examples/semantic_context$suffix") -ErrorAction Stop).FullName
+          $env:ZRYNA_NATIVE_CHECK = (Get-Item -LiteralPath (Join-Path $debug "examples/development_check$suffix") -ErrorAction Stop).FullName
+          $env:ZRYNA_SAMPLE_COMPILER = (Get-Item -LiteralPath (Join-Path $debug "zryna$suffix") -ErrorAction Stop).FullName
+          node --test --test-concurrency=1 tests/development-task.test.mjs tests/development-diagnostic-fix.test.mjs tests/development-local-project.test.mjs
