@@ -67,8 +67,14 @@ require separate lifecycle owners.
 
 ## Compare clean release inputs
 
-Choose two independent, clean Git checkouts of the same exact commit. Run this command from the
-first and select the absolute root of the second. The comparison launches fresh compiler invocations from both roots. The development report
+Choose two independent, clean Git checkouts of the same exact commit. For a newly created
+worktree, first run `git status --porcelain=v1 --untracked-files=all` in that worktree and
+require empty output. This lets Git refresh its index after checkout, which can take longer
+on Windows than a normal status check. The comparison separately checks both roots before
+and after execution with optional Git writes disabled and a 15-second limit per Git command.
+
+Run this command from the first checkout and select the absolute root of the second.
+The comparison launches fresh compiler invocations from both roots. The development report
 is checked separately from the build and supplies no build inputs. It compares the development report
 with an independent cold check, compares clean manifest and artifact bytes, and observes typed
 execution on each selected target. A rejected source must produce corresponding clean build
@@ -104,5 +110,7 @@ node tests/development-loop-replay.mjs ABS_CHECKER ABS_ZRYNA [ABS_INCREMENTAL_CH
 
 The replay uses real saved edits, independent cold checks, failed restart, recovery, checked
 stop and cancellation. It creates detached worktrees of the existing revision to compare clean
-builds independently and removes the worktrees after the comparison. Passing the third executable
+builds independently. Each fixture Git operation has a 60-second limit. The replay checks
+that a new untracked file still blocks comparison after setup. It removes verified worktrees
+after success and retains the private directory if an operation cannot be confirmed. Passing the third executable
 also exercises persistent checks and verifies reported incremental work.

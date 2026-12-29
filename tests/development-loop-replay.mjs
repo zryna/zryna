@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { checkedPath, removeOwned } from '../scripts/development-loop/source.mjs';
+import { checkedPath, checkoutIdentity, removeOwned } from '../scripts/development-loop/source.mjs';
 import { cold } from '../scripts/development-loop/compiler.mjs';
 import { comparisonWaitMs, eventBudget, hardStopMs, observeWithin, replayChild, replaceSaved, stages }
   from './development-loop-replay-support.mjs';
@@ -207,29 +207,41 @@ for (const target of targets) {
   });
 }
 
-function git(...args) {
-  return execFileSync('git', ['-C', root, ...args], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-  }).trim();
+function fixtureGit(directory, ...args) {
+  return execFileSync('git', ['-C', directory, ...args], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '1' },
+  });
 }
 
 test('two fresh clean checkouts have identical builds and typed target observations', async t => {
   const parent = realpathSync(tmpdir());
   const temp = mkdtempSync(join(parent, 'devloop-comparison-'));
   const worktrees = [];
+  let verified = false;
   t.after(() => {
+    if (!verified) {
+      t.diagnostic('Retained the private comparison directory after an unverified operation.');
+      return;
+    }
     for (const worktree of worktrees) {
       assert.equal(dirname(realpathSync(worktree)), temp);
-      git('worktree', 'remove', '--force', worktree);
+      fixtureGit(root, 'worktree', 'remove', worktree);
     }
     removeOwned(parent, temp);
   });
-  const revision = git('rev-parse', '--verify', 'HEAD');
+  const revision = fixtureGit(root, 'rev-parse', '--verify', 'HEAD').trim();
   for (const name of ['left', 'right']) {
     const worktree = join(temp, name);
-    git('worktree', 'add', '--detach', worktree, revision);
+    fixtureGit(root, 'worktree', 'add', '--detach', worktree, revision);
     worktrees.push(worktree);
+    // Let Git refresh the new index before the independent read-only checks.
+    assert.equal(fixtureGit(worktree, 'status', '--porcelain=v1', '--untracked-files=all'), '');
   }
+  const unexpected = join(worktrees[1], 'untracked-comparison-input.txt');
+  writeFileSync(unexpected, 'unexpected', { flag: 'wx' });
+  assert.throws(() => checkoutIdentity(worktrees[1]), /requires a clean checkout/);
+  unlinkSync(unexpected);
   const selected = process.platform === 'linux' ? ['all'] : targets;
   for (const target of selected) {
     const result = await compareProcess(worktrees[0], ['compare',
@@ -258,5 +270,5 @@ test('two fresh clean checkouts have identical builds and typed target observati
   assert.equal(rejectedEvent.event, 'compared');
   assert.equal(rejectedEvent.accepted, false);
   assert.deepEqual(rejectedEvent.artifacts, []);
-
+  verified = true;
 });
