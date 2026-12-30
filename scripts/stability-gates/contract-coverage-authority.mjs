@@ -1,11 +1,11 @@
 // Frozen declared-scope snapshot; changing these identities requires review, never a run-derived waiver.
 export const INDEX_PATH = 'tests/stability-contract-coverage-v2.json';
-export const INDEX_SHA256 = 'f3eb3f683d1a65c11a1bdec9cf12334566cbb4ecc9306bc3d8d07b4821921a5b';
+export const INDEX_SHA256 = '832dd66056644cd797490545899c2c25ffd8c48ab30812ec665ed4c3eaff660d';
 // Informational merged-base references; neither is a candidate/source/host receipt.
 export const MERGED_REVISION = '4a5b9d423051e78766899d1d5f46ef3f4e0f39d6';
 export const MERGED_TREE = 'f4908f76574c405b68be39a65ccb74ca36c3fefa';
 export const PLAN_SHA256 = "c081c8b0338c79b76a601161ae5614bfa5792342ddf29ef2acf21022412337cc";
-export const MATERIAL_SHA256 = '53472d08dd6bffacc50bb8ed0633fedcd695f909ceeff16f48cb70e368a3bd52';
+export const MATERIAL_SHA256 = 'ebea0c0033854db331ea17f7a906b762edd38213cf3597d335063507cf90ed79';
 export const LEGACY_SHA256 = 'f339c9edba6773d63a252908dbfa094875a5ecb7c66843dd8017142f547e787b';
 export const ROWS = Object.freeze([
   ["m1-default-language-cli-manifest", "8f2b11bd9ffd7dc00d48853a769f378d1ac39f9531f2f5bf7584325f57725ca6"],
