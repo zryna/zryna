@@ -22,6 +22,7 @@ import {
   runM2Quick,
   validateM2QuickCommands,
 } from '../scripts/run-m2-quick.mjs';
+import { REQUIRED_RESOURCE_TESTS } from '../scripts/run-native-source-resource-tests.mjs';
 
 const fixturePaths = loadAndValidateM2Conformance().fixtureFiles.map(({ path: fixturePath }) =>
   fixturePath);
@@ -197,6 +198,106 @@ test('quick runner is shell-free, bounded, ordered, and fail-fast', () => {
   };
   assert.throws(() => runM2Quick(commands, spawn), /fails failed with exit status 9/);
   assert.deepEqual(started, [['node', 'first'], ['cargo', 'fails']]);
+});
+
+const resourceNames = REQUIRED_RESOURCE_TESTS.toSorted();
+const ordinaryNames = [
+  'module_closure_tests::discovers_one_canonical_linear_batched_diamond',
+  'module_closure_tests::rejects_case_collisions_links_and_source_mutation_during_final_analysis',
+];
+const closureNames = [...resourceNames, ...ordinaryNames].sort();
+
+function testListing(names) {
+  return `${names.map(name => `${name}: test`).join('\n')}\n\n${names.length} tests, 0 benchmarks\n`;
+}
+
+const resourceListing = testListing(resourceNames);
+const closureListing = testListing(closureNames);
+const resourceExecution = [
+  'running 6 tests',
+  ...closureNames.map(name => `test ${name} ... ok`),
+  '',
+  'test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 850 filtered out; finished in 9.13s',
+  '',
+].join('\n');
+
+function runModuleClosure(t, results, started) {
+  const stdout = t.mock.method(process.stdout, 'write', () => true);
+  try {
+    runM2Quick([M2_QUICK_COMMANDS.find(entry => entry.id === 'module-closure')], (executable, args, options) => {
+      started.push({ executable, args, options });
+      return { status: 0, stderr: '', ...results[started.length - 1] };
+    });
+  } finally {
+    stdout.mock.restore();
+  }
+}
+
+test('module closure discovers the exact resource and ordinary cases and executes the full suite serially', (t) => {
+  assert.deepEqual(M2_QUICK_COMMANDS.find(entry => entry.id === 'module-closure').resources, resourceNames);
+  const started = [];
+  runModuleClosure(t, [resourceListing, closureListing, resourceExecution]
+    .map(stdout => ({ stdout: stdout.replaceAll('\n', '\r\n') })), started);
+  const cargoArgs = ['test', '--locked', '-p', 'zryna-driver', '--lib', 'module_closure'];
+  assert.deepEqual(started.map(({ executable, args }) => [executable, args]), [
+    ['cargo', [...cargoArgs, '--', '--ignored', '--list']],
+    ['cargo', [...cargoArgs, '--', '--list']],
+    ['cargo', [...cargoArgs, '--', '--include-ignored', '--test-threads=1']],
+  ]);
+  let remaining = 5 * 60_000;
+  for (const { options } of started) {
+    assert.equal(options.shell, false);
+    assert.ok(options.timeout > 0 && options.timeout <= remaining);
+    remaining = options.timeout;
+  }
+});
+
+test('module closure rejects drifted resource discovery before execution', (t) => {
+  for (const stdout of [
+    resourceListing.replace(`${resourceNames[0]}: test\n`, ''),
+    resourceListing.replace(resourceNames[0], resourceNames[1]),
+    resourceListing.replace(resourceNames[0], `${resourceNames[0]}_different`),
+    resourceListing.replace('4 tests, 0 benchmarks', '4 tests, 1 benchmark'),
+  ]) {
+    const started = [];
+    assert.throws(() => runModuleClosure(t, [{ stdout }], started), /module-closure/);
+    assert.equal(started.length, 1);
+  }
+});
+
+test('module closure rejects missing or duplicate names in whole-suite discovery', (t) => {
+  for (const stdout of [
+    testListing(closureNames.filter(name => name !== resourceNames[0])),
+    resourceListing,
+    closureListing.replace(ordinaryNames[0], ordinaryNames[1]),
+  ]) {
+    const started = [];
+    assert.throws(() => runModuleClosure(t, [{ stdout: resourceListing }, { stdout }], started), /module-closure/);
+    assert.equal(started.length, 2);
+  }
+});
+
+test('module closure rejects incomplete or failed resource execution', (t) => {
+  const passingRow = `test ${resourceNames[0]} ... ok`;
+  for (const result of [
+    { stdout: resourceExecution.replace(`${passingRow}\n`, '') },
+    { stdout: resourceExecution.replace(passingRow, `${passingRow}\n${passingRow}`) },
+    { stdout: resourceExecution.replace(passingRow, `test ${resourceNames[0]} ... ignored, resource limit`) },
+    { stdout: resourceExecution.replace(resourceNames[0], `${resourceNames[0]}_different`) },
+    { stdout: resourceExecution.replace('running 6 tests', 'running 7 tests') },
+    { stdout: resourceExecution.replace('6 passed', '5 passed') },
+    { stdout: resourceExecution.replace(`test ${ordinaryNames[0]} ... ok\n`, '')
+      .replace('running 6 tests', 'running 5 tests').replace('6 passed', '5 passed') },
+    { stdout: resourceExecution.replace(ordinaryNames[0], `${ordinaryNames[0]}_different`) },
+    { stdout: resourceExecution.replace('0 failed', '1 failed') },
+    { stdout: resourceExecution.replace('0 ignored', '1 ignored') },
+    { status: 101, stdout: resourceExecution },
+  ]) {
+    const started = [];
+    const discovery = [{ stdout: resourceListing }, { stdout: closureListing }];
+    assert.throws(() => runModuleClosure(t, [...discovery, result], started), /module-closure/);
+    assert.equal(started.length, 3);
+  }
 });
 
 test('package and CI expose one stable cross-platform M2 gate', async () => {

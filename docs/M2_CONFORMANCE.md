@@ -77,6 +77,13 @@ pnpm m2:check     # full public corpus followed by all internal evidence
 same gate on `ubuntu-latest` and `windows-latest` after preflight. The stable aggregate `m2` context
 passes only when both platform jobs and the retained `m0` aggregate pass.
 
+Both M2 commands run the module-closure suite serially, including the four native snapshot
+boundary tests for file size, aggregate size, file count and binding edges. Discovery must
+identify exactly the four registered ignored tests and the complete suite before execution.
+Each command allows five minutes for discovery and execution of this stage. A passing run requires all
+ordinary cases and each named boundary case once, with no failures or skips. The separate
+hosted resource check remains required on Linux and Windows.
+
 This closes Issue #56's executable conformance gate. Issue #57 separately records the authenticated
 compiler bundle, website import, deployment, and live commit/digest evidence. Those external
 publication observations do not extend this fixed executable profile.

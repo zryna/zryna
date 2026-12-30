@@ -187,13 +187,14 @@ fn native_windows_rejects_junction_source_traversal() {
     let workspace = Workspace::new("windows-junction");
     workspace.write("real/main.zry", "export function main(): i32 { return 7; }\n");
     let junction = workspace.0.join("linked");
-    let status = std::process::Command::new("cmd")
+    // Keep the junction utility's message out of the serial test result line.
+    let output = std::process::Command::new("cmd")
         .args(["/C", "mklink", "/J"])
         .arg(&junction)
         .arg(workspace.0.join("real"))
-        .status()
+        .output()
         .expect("create junction");
-    assert!(status.success());
+    assert!(output.status.success(), "create junction: {output:?}");
     let root = workspace.root();
     assert!(capture_native_workspace_sources(&root, path("linked/main.zry")).is_err());
     drop(root);

@@ -2389,8 +2389,8 @@
     },
     {
       "path": "scripts/run-m2-quick.mjs",
-      "bytes": 3957,
-      "sha256": "a4ece8f7398e992baf035375321c39852c83e583ef25f13c6b694ff641c408f3"
+      "bytes": 6705,
+      "sha256": "1bcfd1c92a3bb93e4fe00cf3a64af9f2ab95f8f0acad5a7e9949f9c30f0ce31e"
     },
     {
       "path": "scripts/run-m3-conformance.mjs",
