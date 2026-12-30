@@ -5,11 +5,24 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
+import { parse } from 'yaml';
 import { buildServerReplicas } from '../scripts/portable-setup/server-replicas.mjs';
 
 const gib = 1024 ** 3;
 const capacity = (availableCpus = 4, availableMemoryBytes = 12 * gib) =>
   () => ({ availableCpus, availableMemoryBytes });
+
+test('portable setup opts only the Windows replica step into capacity checks', () => {
+  const workflow = new URL('../.github/workflows/portable-setup.yml', import.meta.url);
+  const { build, accept } = parse(readFileSync(workflow, 'utf8')).jobs;
+  const steps = build.steps.filter(step => step.env?.ZRYNA_PORTABLE_REPLICA_MODE !== undefined);
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].run, 'node scripts/portable-setup/ci.mjs "${{ runner.temp }}/portable-evidence"');
+  assert.equal(steps[0].env.GH_TOKEN, '${{ github.token }}');
+  assert.equal(steps[0].env.ZRYNA_PORTABLE_REPLICA_MODE,
+    "${{ matrix.os == 'windows-2022' && 'auto' || 'serial' }}");
+  assert.equal(accept.needs, 'build');
+});
 
 function workspace(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'portable pair-')));

@@ -41,6 +41,7 @@ jobs:
       - name: Build independent server replicas and verify nested release
         env:
           GH_TOKEN: ${{ github.token }}
+          ZRYNA_PORTABLE_REPLICA_MODE: ${{ matrix.os == 'windows-2022' && 'auto' || 'serial' }}
         run: node scripts/portable-setup/ci.mjs "${{ runner.temp }}/portable-evidence"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
