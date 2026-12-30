@@ -1870,12 +1870,12 @@
     {
       "path": "pnpm-lock.yaml",
       "bytes": 46644,
-      "sha256": "cf6c2c08bb4e02e0576ec9d8d3829c161b4b224923b32533e1219a5b9b9a3935"
+      "sha256": "163cad4b4c6018809522b3e37e184d7f743a700b2b2e7ebbd6209fcbeabf6aa5"
     },
     {
       "path": "pnpm-workspace.yaml",
       "bytes": 315,
-      "sha256": "ba037da0ca7620e9a1472e50b52367285ffca8ee1068798ba2b71a5e9089d97c"
+      "sha256": "2f655cbd6b7adf50d4a4a874a20ed6fdc45eb4c36b6d7fc445fe8e261cc1dba6"
     },
     {
       "path": "rust-toolchain.toml",

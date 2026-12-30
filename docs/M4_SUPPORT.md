@@ -1,7 +1,7 @@
 # Fixed public M4 support contract
 
 This page and `zryna support --json` project one checked registry. The registry SHA-256 is
-`7c970e79f6159560161635397498ac638c4327993aa2543327ed13452862e9cc`. The matrix defines six bounded modes on the two
+`61d0961b74ef8ee5482ef7396be9c5fb8d3d51814f83674201fc98f68f7ed935`. The matrix defines six bounded modes on the two
 exact hosted contracts below. It is a static contract, not authenticated execution or publication.
 Proof mappings and source limits are requirements; their presence does not show that tests ran.
 The complete canonical JSON below is the authority for every row, identity, limit and exclusion.
@@ -74,7 +74,7 @@ zryna.m4.support.v1:begin
 {
   "schema": "zryna.m4.support.v1",
   "authority": "static-contract",
-  "registrySha256": "7c970e79f6159560161635397498ac638c4327993aa2543327ed13452862e9cc",
+  "registrySha256": "61d0961b74ef8ee5482ef7396be9c5fb8d3d51814f83674201fc98f68f7ed935",
   "authenticatedEvidence": "not-evaluated",
   "toolchains": {
     "rust": "1.97.1",
@@ -4903,12 +4903,12 @@ zryna.m4.support.v1:begin
     {
       "path": "pnpm-lock.yaml",
       "bytes": 46644,
-      "sha256": "cf6c2c08bb4e02e0576ec9d8d3829c161b4b224923b32533e1219a5b9b9a3935"
+      "sha256": "163cad4b4c6018809522b3e37e184d7f743a700b2b2e7ebbd6209fcbeabf6aa5"
     },
     {
       "path": "pnpm-workspace.yaml",
       "bytes": 315,
-      "sha256": "ba037da0ca7620e9a1472e50b52367285ffca8ee1068798ba2b71a5e9089d97c"
+      "sha256": "2f655cbd6b7adf50d4a4a874a20ed6fdc45eb4c36b6d7fc445fe8e261cc1dba6"
     },
     {
       "path": "rust-toolchain.toml",
