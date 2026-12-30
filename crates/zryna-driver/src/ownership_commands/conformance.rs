@@ -19,6 +19,7 @@ mod artifact_inventory;
 mod authority;
 use artifact_inventory::inventory;
 mod faults;
+mod fixed_cases;
 mod native_fault_parity;
 
 const REGISTRY: &str = include_str!("../../../../tests/m3-conformance-v1.json");
@@ -94,7 +95,7 @@ fn fixed_candidate_observations_match_every_registered_case() {
     let registry = registry();
     let cases = registry["valid"].as_array().expect("valid cases");
     assert_eq!(cases.len(), 15, "frozen executable inventory");
-    for case in cases {
+    fixed_cases::for_each(cases, |case| {
         let workspace = fixture_workspace();
         install(workspace.root(), &registry, case["fixture"].as_str().expect("fixture"));
         let selections = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
@@ -148,7 +149,7 @@ fn fixed_candidate_observations_match_every_registered_case() {
             fs::remove_dir_all(published.path()).expect("remove test-owned bundle");
             assert_no_artifacts(workspace.root());
         }
-    }
+    });
 }
 
 #[test]
@@ -176,12 +177,9 @@ fn fixed_invalid_cases_fail_in_the_owning_phase_without_artifacts() {
 fn fixed_corpus_repeat_builds_have_identical_complete_artifacts() {
     let _guard = route_guard();
     let registry = registry();
-    let mut visited = std::collections::BTreeSet::new();
-    for case in registry["valid"].as_array().expect("valid cases") {
-        let fixture = case["fixture"].as_str().expect("fixture");
-        if !visited.insert(fixture) {
-            continue;
-        }
+    let fixtures = fixed_cases::unique_fixtures(&registry);
+    assert_eq!(fixtures.len(), 13);
+    fixed_cases::for_each(&fixtures, |&fixture| {
         let workspace = fixture_workspace();
         install(workspace.root(), &registry, fixture);
         let build = request(workspace.root(), TargetSelection::All);
@@ -201,8 +199,7 @@ fn fixed_corpus_repeat_builds_have_identical_complete_artifacts() {
             fs::remove_dir_all(published.path()).expect("remove test-owned bundle");
             assert_no_artifacts(workspace.root());
         }
-    }
-    assert_eq!(visited.len(), 13);
+    });
 }
 
 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
