@@ -1,18 +1,22 @@
 use super::*;
 
+#[path = "priority.rs"]
+mod priority;
+
 fn frozen_cases() -> Vec<Value> {
+    let ordinary = |text: &str| serde_json::from_str::<Vec<Value>>(text).expect("frozen corpus");
     let mut cases = [
-        include_str!("corpus.json"),
-        include_str!("depth-corpus.json"),
-        include_str!("project-corpus.json"),
-        include_str!("call-depth-corpus.json"),
-        include_str!("priority-corpus.json"),
-        include_str!("priority-project-corpus.json"),
-        include_str!("count-order-corpus.json"),
-        include_str!("review-corpus.json"),
+        ordinary(include_str!("corpus.json")),
+        ordinary(include_str!("depth-corpus.json")),
+        ordinary(include_str!("project-corpus.json")),
+        ordinary(include_str!("call-depth-corpus.json")),
+        ordinary(include_str!("priority-corpus.json")),
+        priority::frozen_projects(),
+        ordinary(include_str!("count-order-corpus.json")),
+        ordinary(include_str!("review-corpus.json")),
     ]
     .into_iter()
-    .flat_map(|text| serde_json::from_str::<Vec<Value>>(text).expect("frozen corpus"))
+    .flatten()
     .collect::<Vec<_>>();
     restore_shared_sources(&mut cases).expect("frozen v3/v4 sources");
     // One frozen response serves the two independently retained diagnostic-limit sources.
