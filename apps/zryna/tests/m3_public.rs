@@ -49,9 +49,9 @@ fn public_beginner_corrections_execute_complete_published_sources() {
 fn public_fixed_corpus_matches_oracles_and_candidate_bytes() {
     let _guard = support::guard();
     let registry = registry();
-    assert_eq!(registry["valid"].as_array().expect("public M3 fixture invariant").len(), 15);
-    for entry in registry["valid"].as_array().expect("public M3 fixture invariant") {
-        let case = Case::new(entry["fixture"].as_str().expect("public M3 fixture invariant"));
+    let cases = registry["valid"].as_array().expect("public M3 fixture invariant");
+    assert_eq!(cases.len(), 15);
+    support::for_each_valid_case(cases, |entry, case| {
         let selections = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             vec![("all", TargetSelection::All)]
         } else {
@@ -109,7 +109,7 @@ fn public_fixed_corpus_matches_oracles_and_candidate_bytes() {
             zryna_driver::build_data_ownership_candidate(&case.request(TargetSelection::All))
                 .expect("public M3 fixture invariant");
         assert_eq!(inventory(candidate.path()), bytes, "{} build equivalence", entry["id"]);
-    }
+    });
 }
 
 #[test]

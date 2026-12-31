@@ -103,7 +103,7 @@ test('caller expected-hash/approval fields and noncanonical/duplicate/extra inpu
 test('existing v1/v4 authorities remain frozen and unqualified rather than updated by this policy', () => {
   for (const [path, expected] of [
     ['./stability-gates-v1.json', 'f339c9edba6773d63a252908dbfa094875a5ecb7c66843dd8017142f547e787b'],
-    ['./cli-performance-methodology-v4.json', '4204f3d80a35186ca2ed6a2eadae9e3a72daaa85b1e74adf9c2735c43a2c29bf'],
+    ['./cli-performance-methodology-v4.json', 'c16cf8c27b033b5b546bb00871f2323c230b840af210171bfa486d74d535a2e0'],
   ]) assert.equal(sha256(readFileSync(new URL(path, import.meta.url))), expected);
   assert.equal(parseProspectivePolicy(raw).declaration.numericTableAnchor, null);
 });

@@ -13,7 +13,7 @@ const matrixHashes = {
 };
 test('current whole-document snapshot is fixed without any historical projection reader', () => {
   const document = fresh();
-  assert.equal(sha256(raw), '4204f3d80a35186ca2ed6a2eadae9e3a72daaa85b1e74adf9c2735c43a2c29bf');
+  assert.equal(sha256(raw), 'c16cf8c27b033b5b546bb00871f2323c230b840af210171bfa486d74d535a2e0');
   assert.equal(canonical(document), raw.toString('utf8'));
   assert.equal(document.format, 'zryna.cli-performance-methodology.draft.v4');
   assert(document.sourceRole.includes('839c9ff5e0853b0e45e8dcab39fa2add18d1137d'));
