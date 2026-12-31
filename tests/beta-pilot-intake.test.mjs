@@ -66,3 +66,60 @@ test('contradictory reports for an enrolled host withhold clean coverage', () =>
     assert.deepEqual(result.missingClean, [linux]);
   }
 });
+
+test('malformed workflows from the exact enrolled host and candidate withhold clean coverage', () => {
+  const malformed = [
+    ['wrong passing value', item => { item.rows.cliJs.value = 41; }],
+    ['extra row field', item => { item.rows.cliJs.notes = '/private/row-note'; }],
+    ['missing workflow', item => { delete item.rows.editorChecks; }],
+    ['non-object workflow', item => { item.rows.cliJs = 42; }],
+    ['non-object workflow table', item => { item.rows = '/private/row-table'; }],
+  ];
+  for (const [label, change] of malformed) {
+    for (const [index, host] of hosts.entries()) {
+      const valid = hosts.map(report);
+      const conflict = report(host);
+      change(conflict);
+      for (const reports of [[...valid, conflict], [conflict, ...valid]]) {
+        const context = `${label}: ${host.target}, conflict at index ${reports.indexOf(conflict)}`;
+        const output = inspectPilot(review, reports);
+        const invalidIndex = reports.indexOf(conflict);
+        const duplicateIndex = reports.indexOf(valid[index]);
+        const otherIndex = reports.indexOf(valid[1 - index]);
+        assert.deepEqual(output.results[invalidIndex], {
+          report: invalidIndex + 1, status: 'invalid-report',
+        }, context);
+        assert.deepEqual(output.results[duplicateIndex], {
+          report: duplicateIndex + 1, status: 'duplicate-host',
+        }, context);
+        assert.equal(output.results[otherIndex].status, 'fixed-workflows-reported', context);
+        assert.deepEqual(output.missingClean, [host.target], context);
+        assert(!JSON.stringify(output).includes('/private/'), context);
+      }
+    }
+  }
+});
+
+test('malformed unrelated reports remain invalid without voiding enrolled host coverage', () => {
+  const unrelated = [
+    ['unknown host', item => { item.host = 'f'.repeat(32); }],
+    ['wrong participant', item => { item.participant = hosts[1].participant; }],
+    ['wrong target', item => { item.target = windows; }],
+    ['reviewer', item => { item.participant = review.reviewer; }],
+    ['wrong expected archive', item => { item.archive[0] = review.targets[windows][0]; }],
+    ['wrong expected setup', item => { item.setup[0] = review.targets[windows][1]; }],
+    ['unexpected top-level field', item => { item.notes = '/private/report-note'; }],
+  ];
+  for (const [label, change] of unrelated) {
+    const invalid = report(hosts[0]);
+    invalid.rows.cliJs.value = 41;
+    change(invalid);
+    const output = inspectPilot(review, [invalid, ...hosts.map(report)]);
+    assert.deepEqual(output.results[0], { report: 1, status: 'invalid-report' }, label);
+    assert.deepEqual(output.results.slice(1).map(row => row.status), [
+      'fixed-workflows-reported', 'fixed-workflows-reported',
+    ], label);
+    assert.deepEqual(output.missingClean, [], label);
+    assert(!JSON.stringify(output).includes('/private/'), label);
+  }
+});
