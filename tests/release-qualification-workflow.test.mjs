@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { parseDocument } from 'yaml';
+import { parseCanonical, sha256 } from '../scripts/distribution-release/canonical.mjs';
+import { ACCEPTED_RECIPE_SHA256 } from '../scripts/distribution-release/check-release-readiness.mjs';
 import { qualificationHostEnvironment }
   from '../scripts/distribution-release/observe-qualification-tools.mjs';
 import { windowsQualificationEnvironment } from './release-qualification-fixture.mjs';
@@ -102,4 +104,32 @@ test('qualification binds bounded expected Windows developer path identities', (
   unbounded.INCLUDE = unbounded.INCLUDE.replace('14.44.35207', `14.${'4'.repeat(1024)}`);
   assert.throws(() => qualificationHostEnvironment('x86_64-pc-windows-msvc', unbounded),
     /Windows INCLUDE environment differs/);
+});
+
+test('distribution contract tracks the protected tag and both recipe authorities', () => {
+  const root = resolve(import.meta.dirname, '..');
+  const doc = readFileSync(resolve(root, 'spec/release/DISTRIBUTION_RELEASE_V1.md'), 'utf8');
+  const release = parseDocument(readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8'));
+  assert.deepEqual(release.errors, []);
+  const [tag] = release.toJS().on.push.tags;
+  const [production, qualification] = ['release', 'qualification'].map((kind) => {
+    const file = `${kind}-recipe-v1.json`;
+    const bytes = readFileSync(resolve(root, 'scripts/distribution', file));
+    const { versionCandidate, status, productionAdmission } = parseCanonical(bytes.toString('utf8'));
+    return { file, versionCandidate, status, productionAdmission, digest: sha256(bytes) };
+  });
+  assert.equal(tag, `v${production.versionCandidate}`);
+  assert.equal(production.digest, ACCEPTED_RECIPE_SHA256);
+  assert.notEqual(qualification.digest, ACCEPTED_RECIPE_SHA256);
+  assert.ok(doc.includes(`[\`${tag}\`](https://github.com/zryna/zryna/releases/tag/${tag})`));
+  assert.ok(doc.includes(`\`${ACCEPTED_RECIPE_SHA256}\``));
+  const rows = doc.split(/\r?\n/).filter((line) => /^\|\s*\[.*-recipe-v1\.json\]/.test(line))
+    .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
+  assert.deepEqual(rows, [production, qualification].map((recipe) => {
+    const { file, versionCandidate, status, productionAdmission } = recipe;
+    return [
+      `[${file}](../../scripts/distribution/${file})`,
+      ...[versionCandidate, status, productionAdmission].map((value) => `\`${value}\``),
+    ];
+  }));
 });
