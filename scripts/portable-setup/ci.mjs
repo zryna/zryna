@@ -27,6 +27,10 @@ run('git', ['clone', '--no-hardlinks', '--no-checkout', source, second]);
 run('git', ['checkout', '--detach', head], second);
 const { binaries, serverReplicas, timing } = await buildServerReplicas({
   source, replicaSource: second, output, mode: process.env.ZRYNA_PORTABLE_REPLICA_MODE,
+}, {
+  onSchedule(mode) {
+    if (process.env.ZRYNA_PORTABLE_REPLICA_MODE) console.log('Server replica schedule', mode);
+  },
 });
 if (process.env.ZRYNA_PORTABLE_REPLICA_MODE) {
   const { mode, totalMilliseconds, replicaMilliseconds } = timing;
