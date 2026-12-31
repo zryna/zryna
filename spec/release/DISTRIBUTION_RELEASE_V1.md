@@ -1,9 +1,8 @@
 # Downloadable distribution release v1
 
-Status: contract candidate for [#406](https://github.com/zryna/zryna/issues/406). It defines an
-outer release record and validation boundary but does not publish a release, create a tag, enable
-downloadable compiler support, or mark any prerequisite complete. The source-only `v0.1.0`
-Developer Preview remains separately owned by #421.
+[Issue #406](https://github.com/zryna/zryna/issues/406) defines the outer release record and
+verification boundary for downloadable prereleases. The source-only `v0.1.0` Developer Preview
+belongs to #421. This contract does not authorize a new tag, a beta pilot or a stable release.
 
 ## Ownership and dependencies
 
@@ -20,11 +19,13 @@ are not a production archive, SPDX document, SLSA statement, signature, or publi
 
 ## Candidate identity
 
-The proposed first downloadable compiler version is `0.2.1`, with tag `v0.2.1`. This avoids
-collision with the reserved source-only `v0.1.0` preview and preserves the package authority's
-existing strict three-decimal compiler compatibility grammar. The envelope independently requires
-`channel: beta` and `publication: prerelease`; the version does not assert stability. The value is
-a review proposal until an exact candidate is accepted; no workflow may create it speculatively.
+The protected workflow targets [`v0.2.3`](https://github.com/zryna/zryna/releases/tag/v0.2.3).
+Its immutable release envelope records `version: 0.2.3`, `channel: developer-preview` and
+`publication: prerelease`. The [publication run](https://github.com/zryna/zryna/actions/runs/34834478150/attempts/1)
+checked installed archives on both targets and upgrades from `v0.2.1` (beta) and `v0.2.2`
+(Developer Preview). Those results apply to the published bytes at source commit
+`0decfd2056a77824003e386fcd78839b5b78d6b9`. A later candidate needs its own evidence.
+
 Every production record binds one annotated tag-object SHA, its full peeled source commit and
 tree, `refs/tags/<tag>`, the tagged workflow bytes, source epoch, workflow run ID and attempt, and
 every required successful job at the same commit.
@@ -39,13 +40,14 @@ oversized workflow entries are rejected before build or signing work begins. Thi
 receipt binds the inputs used by later jobs; repository ruleset enforcement and remote ref
 immutability remain separately authenticated hosted checks.
 
-Version 1 accepts only the existing three-decimal compiler version and binds beta/prerelease status
-as separate closed fields. Stable publication remains outside this issue. The schema requires one
+Version 1 retains the three-decimal compiler version grammar. The envelope permits `beta` or
+`developer-preview` for `channel` and requires `prerelease` for `publication`. It cannot
+represent stable publication. The schema requires one
 Windows x64 subject and one Linux x86-64 subject in canonical target order.
 The initial qualification hosts are intentionally narrower than the bundled Node runtime's
 upstream portability boundary:
 
-| Target | Initial qualification host | Qualification still required |
+| Target | Initial qualification host | Required for each candidate |
 | --- | --- | --- |
 | `x86_64-unknown-linux-gnu` | Ubuntu 24.04 x86-64 | CLI and Node loader/import audit plus clean-host install/build/run |
 | `x86_64-pc-windows-msvc` | Windows Server 2022 x64 with OS UCRT | CLI and Node PE import audit plus clean-host install/build/run |
@@ -126,18 +128,18 @@ diagnostic array is not evidence that either command or hosted run occurred.
   excludes only itself;
 - the external build receipt binds the complete archive and embedded inventory digests.
 
-The outer envelope never enters the deterministic archive. Its checksum entries cover both
-archives, both build receipts, both SPDX documents, both provenance statements, both exported
-attestation bundles, the release notes, and the revocation policy. They exclude exactly
-`SHA256SUMS`, `SHA256SUMS.sigstore.json`, and `RELEASE_NOTES.md.sigstore.json`, avoiding self-hash
-and signature cycles. `SHA256SUMS.sigstore.json` signs the checksum document;
-`RELEASE_NOTES.md.sigstore.json` signs the notes; and
-`zryna-release-envelope-v1.sigstore.json` signs the canonical envelope while appearing in that
-envelope only as an expected allowlist name, not a self-referential digest. GitHub's release
+The outer envelope never enters the deterministic archive. The 12 entries in `SHA256SUMS`
+cover both archives, both build receipts, both SPDX documents, both provenance statements,
+both exported attestation bundles, the release notes and the revocation policy. The other five
+release assets are verified separately to avoid self-reference. They are `SHA256SUMS` itself,
+its signature `SHA256SUMS.sigstore.json`, the notes signature `RELEASE_NOTES.md.sigstore.json`,
+the canonical envelope `zryna-release-envelope-v1.json` and its signature
+`zryna-release-envelope-v1.sigstore.json`. GitHub's release
 attestation and immutability cover the complete publication inventory, including the detached
 bundles.
 
-`assetAllowlist` is the exact sorted union of the envelope filename and every bound artifact path.
+`assetAllowlist` is the exact sorted union of the 15 artifact paths, the envelope filename and
+the envelope signature filename.
 No extra release asset, generated source archive, debug file, installer, editor package, native
 frontend, credential, or executable outside #422's audited archives is allowed.
 
@@ -156,7 +158,7 @@ restricted to `zryna/zryna/.github/workflows/release.yml`, each Sigstore bundle 
 issuer and identity above, the canonical envelope, every checksum entry, both SBOM/provenance
 subject sets, and the installed archive inventory. A wildcard signer identity is not acceptable.
 
-The checked JavaScript validators enforce canonical record shape, cross-field identities,
+The record validators enforce canonical record shape, cross-field identities,
 declared-digest bindings, coverage, ordering, and resource bounds. Shape/projection validation does
 not authenticate its caller or a remote run. Only the protected producers above establish the
 command and hosted observations, and their outputs remain subject to outer signing and provenance.
@@ -168,14 +170,15 @@ and record their observed results.
 ## Protected publication
 
 Release candidate work is read-only with respect to repository contents. Clean builds receive only
-`contents: read`. The tag verification/signature job receives `contents: read`, `actions: read`,
-`id-token: write`, and `attestations: write` so it can retrieve the exact candidate run and create
-the release attestations and signatures. Only the final publication job receives
-`contents: write`, plus `actions: read` to retrieve the exact signed bundle. It uses the protected
-`binary-release` environment, an exact tag, and candidate artifacts selected by immutable run
-identity and digest. It does not rebuild or fetch mutable materials.
+`contents: read`. The `admit` job checks the tag and candidate with `contents: read` and
+`actions: read`. Only the `evidence` job adds `id-token: write` and `attestations: write`
+to sign and attest the verified subjects. Only `publish` receives `contents: write`, plus
+`actions: read` to retrieve the exact signed bundle. The tagged workflow builds fresh replicas
+and compares them before signing. The protected `binary-release` job verifies and publishes
+the signed bundle from that same run and attempt without rebuilding it. The earlier production
+candidate receipt authorizes the source and recipe. It does not supply the published archives.
 
-Before activation, repository settings must provide an active `refs/tags/v*` ruleset restricting
+For each release, repository settings must provide an active `refs/tags/v*` ruleset restricting
 creation, update, and deletion to an explicitly reviewed maintainer actor; a `binary-release`
 environment limited to matching tags with no administrator bypass; and release immutability. The
 environment must use an accountable approval configuration supported by the repository and agreed
@@ -183,30 +186,31 @@ for release. If required reviewers are configured, their exact actor IDs are rev
 self-review is disabled. This contract does not invent an additional external-human approval
 prerequisite.
 
-The one environment-gated job holding `contents: write` creates a draft, uploads exactly the
-allowlist, re-reads and verifies the draft, then publishes once. Read-only preparation and signing
-jobs perform no release mutation. Existing tags or releases, lightweight or wrongly peeled tags,
-wrong commit/tree,
-pending/skipped gates, missing attestations, digest drift, or extra assets stop publication.
+Publication requires the exact annotated tag. The publisher creates a draft or resumes one
+only after verifying its identity and every previously uploaded asset. It uploads missing
+assets, verifies the complete allowlist, publishes once and checks the published inventory.
+An already published release, a lightweight or wrongly peeled tag, wrong commit or tree,
+pending or skipped gates, missing attestations, digest drift or extra assets stop publication.
 
-The checked-in `release.yml` already fixes this authority and job ordering, but remains deliberately
-fail closed while the accepted recipe digest, authenticated material acquisition, exact compile
-recipe, and deterministic SPDX producer remain unapproved. The bounded build orchestrator,
-two-replica byte comparison, evidence preparation, independent signature verification, and
-four-phase draft publisher are present as reviewable inactive integrations; none is production
-evidence. The admission job verifies the tag and required CI evidence before running
-`check-release-readiness.mjs`; that check rejects the current tree before any build.
-Removing or bypassing the readiness failure is not activation evidence. Activation requires one
-reviewed change that fills every named prerequisite, freezes the exact recipe digest, and completes
-the protected settings and dry-run evidence described here.
+## Recipe admission
 
-Production recipe admission additionally requires the canonical recipe to carry exact
-`format: "zryna.distribution-recipe.v1"`, `status: "production-accepted"`,
-`productionAdmission: "allowed"`, and `versionCandidate: "0.2.1"` fields. These markers are
-necessary but not sufficient: the exact reviewed digest and every downstream recipe, material,
-source, toolchain, build, and release gate remain authoritative. The checked-in recipe deliberately
-remains a `qualification-proposal` with production admission `forbidden` and cannot be admitted by
-supplying its digest.
+The checked-in `zryna.distribution-recipe.v1` records have distinct roles.
+
+| Recipe | Version candidate | Status | Production admission |
+| --- | --- | --- | --- |
+| [release-recipe-v1.json](../../scripts/distribution/release-recipe-v1.json) | `0.2.3` | `production-accepted` | `allowed` |
+| [qualification-recipe-v1.json](../../scripts/distribution/qualification-recipe-v1.json) | `0.2.3` | `qualification-proposal` | `forbidden` |
+
+[Release readiness](../../scripts/distribution-release/check-release-readiness.mjs) requires
+the protected tag push, the reviewed source entries and the production recipe with SHA-256
+`0f522abd343ba4e3c07a38d93c778fa7a0e30aac2295abe1f075091f6b6d7db1`.
+It checks the recipe fields independently of the digest. A successful qualification run
+cannot substitute for the exact production candidate receipt from protected `main`.
+The [release workflow](../../.github/workflows/release.yml) also requires successful gates
+at the tagged commit, matching replicas, installed acceptance and signed evidence.
+These checks confer no authority to republish the existing preview or promote it to 1.0.
+
+## Envelope limits
 
 The canonical envelope is limited to 262,144 UTF-8 bytes, 32 nested containers, 1,024 total
 containers, and 4,096 total JSON values, all inclusive. The CLI opens a direct regular file,
