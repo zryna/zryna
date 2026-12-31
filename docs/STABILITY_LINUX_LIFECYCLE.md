@@ -54,6 +54,12 @@ before returning one JSON observation.
 3. Check the two isolated phases, their named Rust results and process, mount and cleanup
    evidence. Recheck the source and archive lifetime before returning.
 
+The run and first-attempt records must agree on identity, creation and start. The two
+update times may differ by one second only when the earlier time equals the last verified
+job completion. Every job must fit inside both windows. Execution cannot precede the later
+capture update. Both records are read again after download. Each must retain its own times
+and check suite, even if exchanging the two times would preserve the same interval.
+
 Success means `ownerSelected: true` and `coverageCardinality: 1` for exactly that source and
 `linux-x86_64`. Keep the default ignored count unchanged. A copied output, reduced ZIP,
 expired run or standalone test log is insufficient for another verification. A failed check

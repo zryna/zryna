@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acquireLifecycleRuns } from '../scripts/stability-gates/lifecycle-owner-hosted.mjs';
+import {
+  acquireLifecycleRuns, lifecycleViews, lifecycleWindow, requireStableViews,
+} from '../scripts/stability-gates/lifecycle-owner-hosted.mjs';
 import {
   prefix, repository, workflowPath, workflowName, selectLifecycleArtifact, validateLifecycleSelection,
   verifyLifecycleArtifact, verifyLifecycleCheck, verifyLifecycleJobs, verifyLifecycleOrder,
@@ -184,4 +186,72 @@ test('capture and execution are ordered and disjoint across jobs, checks and art
   assert.throws(() => verifyLifecycleOrder(execute, capture));
   assert.throws(() => verifyLifecycleOrder(capture, { ...execute, artifact: capture.artifact }));
   assert.throws(() => verifyLifecycleOrder(capture, { ...execute, jobs: capture.jobs }));
+});
+
+function views(mode = 'execute') {
+  const { run, list } = fixture(mode);
+  const latest = structuredClone(run);
+  latest.updated_at = run.updated_at.replace(':10Z', ':08Z');
+  run.updated_at = run.updated_at.replace(':10Z', ':09Z');
+  const read = () => lifecycleViews(run, latest, run.id, workflow.id, source, now);
+  return { run, latest, list, read, collect: () => lifecycleWindow(read(), run, list, mode) };
+}
+
+test('run and attempt may differ by one tick anchored to the last completed job', () => {
+  for (const mode of ['capture', 'execute']) {
+    const { run, latest, collect } = views(mode);
+    assert.equal(collect().clock.ended, Date.parse(run.updated_at));
+    [run.updated_at, latest.updated_at] = [latest.updated_at, run.updated_at];
+    assert.equal(collect().clock.ended, Date.parse(latest.updated_at));
+    run.updated_at = latest.updated_at;
+    assert.equal(collect().jobs.length, 4);
+  }
+});
+
+test('a later timestamp never extends a job window or permits unanchored skew', () => {
+  const { run, latest, list, collect } = views();
+  run.updated_at = '2001-08-01T01:00:10Z';
+  assert.throws(collect, /update discrepancy/);
+  latest.updated_at = '2001-08-01T01:00:09Z';
+  assert.throws(collect, /last completed job/);
+  list.jobs[1].completed_at = run.updated_at;
+  assert.throws(collect, /job within/);
+});
+
+test('both original endpoint clocks and the original suite must survive the transfer', () => {
+  for (const mutate of [
+    ({ run, latest }) => { [run.updated_at, latest.updated_at] = [latest.updated_at, run.updated_at]; },
+    ({ run, latest }) => { latest.updated_at = run.updated_at; },
+    ({ run, latest }) => { run.updated_at = latest.updated_at; },
+    ({ run, latest }) => { run.check_suite_id = ++latest.check_suite_id; },
+    ({ run, latest }) => { run.updated_at = latest.updated_at = '2001-08-01T01:00:10Z'; },
+  ]) {
+    const sample = views();
+    const original = sample.read();
+    mutate(sample);
+    assert.throws(() => requireStableViews(original, sample.read()), /stable through/);
+  }
+});
+
+test('no tolerance for different start times, identities, conclusions or attempts', () => {
+  for (const change of [
+    { created_at: '2001-08-01T01:00:01Z' }, { run_started_at: '2001-08-01T01:00:02Z' },
+    { check_suite_id: 1 }, { run_attempt: 2 }, { head_sha: 'b'.repeat(40) },
+    { status: 'in_progress' }, { conclusion: 'failure' }, { updated_at: '2001-08-01T01:00:08.1Z' },
+  ]) {
+    const { latest, collect } = views();
+    Object.assign(latest, change);
+    assert.throws(collect);
+  }
+});
+
+test('execution must follow the later of the two capture updates', () => {
+  const { run, collect, latest } = views('capture');
+  const capture = { run, ...collect(), artifact: { id: 7 } };
+  const other = views('execute');
+  const execution = { run: other.run, ...other.collect(), artifact: { id: 8 } };
+  execution.clock.created = Date.parse(latest.updated_at);
+  assert.throws(() => verifyLifecycleOrder(capture, execution), /capture completes/);
+  execution.clock.created = capture.clock.ended;
+  verifyLifecycleOrder(capture, execution);
 });
