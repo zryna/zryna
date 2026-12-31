@@ -123,13 +123,15 @@ The extension does not download tools, run on save, auto-save, or execute arbitr
 4. Run `double`, WebAssembly, argument `13`; expect `webassembly: i32 26`.
    Use **Zryna: Reveal Run Output**. After a JavaScript run, **Zryna: Open Generated JavaScript**
    opens the emitted module. Outputs live in the isolated editor profile's extension storage.
-5. Temporarily replace `x+y` in `add` with `x+missing`. Expect a source diagnostic. Formatting
-   invalid source makes no edit. Undo that edit; unsaved source is never executed by Run.
+5. In the formatted `add` function, temporarily replace `x + y` with `x + missing`.
+   Expect a source diagnostic. Formatting invalid source makes no edit. Undo the change.
+   Run never executes unsaved source.
 6. Copy `examples/control-flow.zry` into the same practice folder. Open it and select
-   **Zryna: Select Editor Profile**, then **M2 control flow**. Format the complete file twice;
-   the second request should make no edit. Run `accumulate` with JavaScript, then enter `true`
-   and `5`; expect `javascript: i32 10`. Run again with WebAssembly, enter `false` and `3`;
-   expect `webassembly: i32 -6`. These runs require explicit profile, target, export and inputs.
+   **Zryna: Select Editor Profile**, then **M2 control flow**. Format the complete file twice.
+   The second request should make no edit. Save the file. Run `accumulate` with JavaScript,
+   then enter `true` and `5`. Expect `javascript: i32 10`. Run again with WebAssembly, enter
+   `false` and `3`, and expect `webassembly: i32 -6`. These runs require explicit profile,
+   target, export and inputs.
 7. Copy `examples/m3/main.zry` and `examples/m3/math.zry` into a new `m3` directory beneath
    that trusted folder. Open `main.zry`, select **M3 data ownership**, then Format Document.
    The import is read from the saved `math.zry` file; a second format request makes no edit.

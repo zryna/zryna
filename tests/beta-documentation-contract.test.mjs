@@ -42,6 +42,10 @@ function checkPilotBoundary(pilot, setup) {
   ]) assert(text.includes(fragment), fragment);
   assert(normalized(setup).includes('**setup 0.1.0-candidate.3**'));
   assert(normalized(setup).includes('Explicit Run remains limited to scalar and M2'));
+  const exercise = setup.split('## Editor exercise')[1]?.split('\n## ')[0] ?? '';
+  const step = number => normalized(exercise.split('\n' + number + '. ')[1]?.split(/\n\d+\. /)[0] ?? '');
+  assert.match(step(5), /replace `x \+ y` with `x \+ missing`/);
+  assert.match(step(6), /Format the complete file twice.*Save the file\. Run `accumulate`/);
 }
 
 function checkPilotReport(report) {
@@ -126,5 +130,12 @@ test('beta documentation regression rejects stale releases and broadened evidenc
   ]) {
     assert(pilot.includes(before));
     assert.throws(() => checkPilotBoundary(pilot.replace(before, after), setup));
+  }
+  for (const [before, after] of [
+    ['replace `x + y` with `x + missing`', 'replace `x+y` with `x+missing`'],
+    ['Save the file. Run `accumulate`', 'Run `accumulate`'],
+  ]) {
+    assert(setup.includes(before));
+    assert.throws(() => checkPilotBoundary(pilot, setup.replace(before, after)));
   }
 });
