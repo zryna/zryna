@@ -36,7 +36,7 @@ function history(value) {
   assert.equal(value.thresholds, 'null; unchanged');
 }
 function materialCatalogue(pins) {
-  assert(Array.isArray(pins) && pins.length === 184, 'exact selected material catalogue');
+  assert(Array.isArray(pins) && pins.length === 186, 'exact selected material catalogue');
   const paths = new Set();
   let previous = '', total = 0;
   for (const pin of pins) {
@@ -92,7 +92,7 @@ export function validateDeclaredCoverage(document) {
   delete policy.rows; delete policy.materialPins;
   assert.equal(fingerprint(policy), POLICY_SHA256, 'reviewed snapshot policy/dependencies');
   rows(document.rows, materialCatalogue(document.materialPins));
-  return Object.freeze({ status: 'declared-index-valid', rows: ROWS.length, materials: 184,
+  return Object.freeze({ status: 'declared-index-valid', rows: ROWS.length, materials: document.materialPins.length,
     closureStatus: 'blocked', proofQualified: false, sourceAuthenticated: false,
     requiredProofAccounting: 'deferred-separate-slice', thresholdApproval: null });
 }
@@ -117,6 +117,6 @@ export function checkDeclaredMaterials(document, bytesForPath) {
     assert.equal(sha256(bytes), pin.sha256, `material digest: ${pin.path}`);
     total += bytes.length;
   }
-  return Object.freeze({ status: 'declared-material-bytes-match', files: 184, bytes: total,
+  return Object.freeze({ status: 'declared-material-bytes-match', files: document.materialPins.length, bytes: total,
     closureStatus: 'blocked', proofQualified: false, sourceAuthenticated: false });
 }

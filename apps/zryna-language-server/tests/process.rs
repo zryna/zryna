@@ -1,15 +1,17 @@
 //! Process-level coverage for the language-server transport boundary.
 
+#[path = "process/diagnostic_coordinates.rs"]
+mod diagnostic_coordinates;
 #[path = "process/native_check.rs"]
 mod native_check;
 
 use std::{
     io::{BufReader, Write},
     path::PathBuf,
-    process::{Command, Stdio},
+    process::{Child, ChildStdin, Command, Stdio},
     sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -42,8 +44,37 @@ fn node_executable() -> PathBuf {
     std::fs::canonicalize(path.trim()).unwrap_or_else(|error| panic!("node path: {error}"))
 }
 
-#[test]
-fn stdio_process_preserves_revision_query_and_cancellation() {
+struct CheckoutServer {
+    child: Child,
+    reader: Option<thread::JoinHandle<()>>,
+}
+
+impl CheckoutServer {
+    fn finish(mut self) {
+        let deadline = Instant::now() + Duration::from_secs(40);
+        let status = loop {
+            if let Some(status) = self.child.try_wait().expect("server status") {
+                break status;
+            }
+            assert!(Instant::now() < deadline, "server failed to exit after shutdown");
+            thread::sleep(Duration::from_millis(10));
+        };
+        assert!(status.success(), "server failed: {status}");
+        self.reader.take().expect("reader thread").join().expect("read stdio");
+    }
+}
+
+impl Drop for CheckoutServer {
+    fn drop(&mut self) {
+        if let Some(reader) = self.reader.take() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+            let _ = reader.join();
+        }
+    }
+}
+
+fn start_checkout_server() -> (CheckoutServer, ChildStdin, mpsc::Receiver<Value>) {
     let compiler_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -55,10 +86,10 @@ fn stdio_process_preserves_revision_query_and_cancellation() {
         .arg(node_executable())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::inherit())
         .spawn()
         .unwrap_or_else(|error| panic!("spawn server: {error}"));
-    let mut input = child.stdin.take().unwrap_or_else(|| panic!("server stdin"));
+    let input = child.stdin.take().expect("server stdin");
     let output = child.stdout.take().unwrap_or_else(|| panic!("server stdout"));
     let (sender, receiver) = mpsc::channel();
     let reader = thread::spawn(move || {
@@ -71,6 +102,12 @@ fn stdio_process_preserves_revision_query_and_cancellation() {
             }
         }
     });
+    (CheckoutServer { child, reader: Some(reader) }, input, receiver)
+}
+
+#[test]
+fn stdio_process_preserves_revision_query_and_cancellation() {
+    let (server, mut input, receiver) = start_checkout_server();
 
     send(
         &mut input,
@@ -147,9 +184,7 @@ fn stdio_process_preserves_revision_query_and_cancellation() {
     assert!(receive(&receiver)["result"].is_null());
     send(&mut input, json!({"jsonrpc":"2.0","method":"exit"}));
     drop(input);
-    let status = child.wait().unwrap_or_else(|error| panic!("wait server: {error}"));
-    assert!(status.success(), "server failed: {status}");
-    reader.join().unwrap_or_else(|_| panic!("reader thread"));
+    server.finish();
 }
 
 fn assert_formatting(input: &mut impl Write, receiver: &mpsc::Receiver<Value>) {
@@ -202,32 +237,7 @@ fn assert_invalid_m2_revision(input: &mut impl Write, receiver: &mpsc::Receiver<
 
 #[test]
 fn stdio_m2_routes_control_flow_and_rejects_invalid_edits() {
-    let compiler_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()
-        .expect("compiler root");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_zryna-language-server"))
-        .args(["--compiler-root"])
-        .arg(compiler_root)
-        .args(["--node"])
-        .arg(node_executable())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn server");
-    let mut input = child.stdin.take().expect("server stdin");
-    let output = child.stdout.take().expect("server stdout");
-    let (sender, receiver) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        let mut output = BufReader::new(output);
-        while let Ok(Some(bytes)) = read_frame(&mut output) {
-            let value = serde_json::from_slice(&bytes).expect("server JSON");
-            if sender.send(value).is_err() {
-                break;
-            }
-        }
-    });
+    let (server, mut input, receiver) = start_checkout_server();
 
     send(
         &mut input,
@@ -284,6 +294,5 @@ fn stdio_m2_routes_control_flow_and_rejects_invalid_edits() {
     assert!(receive(&receiver)["result"].is_null());
     send(&mut input, json!({"jsonrpc":"2.0","method":"exit"}));
     drop(input);
-    assert!(child.wait().expect("wait server").success());
-    reader.join().expect("reader thread");
+    server.finish();
 }
