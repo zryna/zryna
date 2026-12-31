@@ -300,6 +300,10 @@ test('exports identical canonical bytes for identical compiler input', async (co
   assert.equal(firstResult.manifestSha256, secondResult.manifestSha256);
   const firstFiles = await bundleFiles(first.output);
   const secondFiles = await bundleFiles(second.output);
+  const guide = firstFiles.get('documents/reference/native-provider-migration.md').toString('utf8');
+  assert(guide.includes('sourceRefPolicy.candidatePrefixes'));
+  assert(guide.includes('`test/windows-resource-calibration` is valid'));
+  assert(guide.includes('`test/a.lock` is rejected'));
   const m4 = firstFiles.get('documents/reference/m4-conformance.md').toString('utf8');
   assert.match(m4, /issues\/402#issuecomment-6112068572/u);
   assert.doesNotMatch(m4, /#402(?: and M4)?\s+remains? open/iu);
