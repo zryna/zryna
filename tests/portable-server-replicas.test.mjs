@@ -1,15 +1,38 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
 import { buildServerReplicas } from '../scripts/portable-setup/server-replicas.mjs';
 
 const gib = 1024 ** 3;
 const capacity = (availableCpus = 4, availableMemoryBytes = 12 * gib) =>
   () => ({ availableCpus, availableMemoryBytes });
+
+test('portable setup opts only the Windows replica step into capacity checks', () => {
+  const workflow = new URL('../.github/workflows/portable-setup.yml', import.meta.url);
+  const { build, accept } = parse(readFileSync(workflow, 'utf8')).jobs;
+  const steps = build.steps.filter(step => step.env?.ZRYNA_PORTABLE_REPLICA_MODE !== undefined);
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].run, 'node scripts/portable-setup/ci.mjs "${{ runner.temp }}/portable-evidence"');
+  assert.equal(steps[0].env.GH_TOKEN, '${{ github.token }}');
+  assert.equal(steps[0].env.ZRYNA_PORTABLE_REPLICA_MODE,
+    "${{ matrix.os == 'windows-2022' && 'auto' || 'serial' }}");
+  const rust = build.steps.find(step => step.uses?.startsWith('dtolnay/rust-toolchain@'));
+  assert.equal(rust.with.components, 'rustfmt, clippy');
+  const fetch = build.steps.find(step => step.run === 'cargo fetch --locked --target x86_64-pc-windows-msvc');
+  assert.equal(fetch.if, "matrix.os == 'windows-2022'");
+  assert(build.steps.indexOf(rust) < build.steps.indexOf(fetch));
+  assert(build.steps.indexOf(fetch) < build.steps.indexOf(steps[0]));
+  assert.equal(steps[0].env.CARGO_NET_OFFLINE,
+    "${{ matrix.os == 'windows-2022' && 'true' || 'false' }}");
+  assert.equal(accept.needs, 'build');
+});
 
 function workspace(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'portable pair-')));
@@ -122,6 +145,32 @@ test('parallel rejection waits for both children to close and suppresses raw spa
   finish(calls[1], null, null, 'SIGTERM');
   await rejected;
   assert.equal(existsSync(timingFile(args)), false);
+});
+
+test('selected mode precedes launch and a failed build reports only its phase', async t => {
+  const args = { ...workspace(t), mode: 'auto' };
+  const { calls, spawnProcess } = launcher();
+  const observations = [];
+  const pending = buildServerReplicas(args, {
+    spawnProcess, capacity: capacity(),
+    onSchedule: mode => observations.push([mode, calls.length]),
+  });
+  finish(calls[0], null, 73);
+  finish(calls[1]);
+  await assert.rejects(pending, { message: 'Server replica 1 failed (Cargo build, exit status 73).' });
+  assert.deepEqual(observations, [['parallel', 0]]);
+  assert.equal(existsSync(timingFile(args)), false);
+});
+
+test('the real replica child classifies a missing Git source without running Cargo', t => {
+  const { source, output } = workspace(t);
+  const script = new URL('../scripts/portable-setup/build-server.mjs', import.meta.url);
+  const result = spawnSync(process.execPath, [fileURLToPath(script), '--source', source, '--output', output],
+    { cwd: source, env: { ...process.env, GIT_DIR: join(source, 'absent') }, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 70);
+  assert.equal(result.stderr, 'Exact Git source identity required.\n');
+  assert.equal(result.stdout, '');
 });
 
 test('serial failure does not start the second build or write timing', async t => {

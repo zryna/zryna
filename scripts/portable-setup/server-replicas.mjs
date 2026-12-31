@@ -5,6 +5,11 @@ import { availableParallelism, freemem } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
 
+// The child reports a fixed phase without forwarding tool output from the build environment.
+export const replicaExit = Object.freeze({
+  'Git source': 70, 'output directory': 71, 'Cargo launch': 72, 'Cargo build': 73,
+});
+
 const parallelMemoryBytes = 12 * 1024 ** 3;
 
 function runnerCapacity() {
@@ -58,7 +63,9 @@ async function compile(replica, spawnProcess) {
     // The close event follows exit, or a failed spawn. Drain the child before reporting a result.
     child.once('close', (code, signal) => {
       if (spawnFailed || code !== 0 || signal) {
-        const failure = spawnFailed ? 'spawn error' : signal ?? 'exit status ' + code;
+        const phase = Object.keys(replicaExit).find(name => replicaExit[name] === code);
+        const status = 'exit status ' + code;
+        const failure = spawnFailed ? 'spawn error' : signal ?? (phase ? phase + ', ' + status : status);
         reject(new Error('Server replica ' + replica.number + ' failed (' + failure + ').'));
       } else {
         resolve();
@@ -75,7 +82,7 @@ function binaryDigest(path) {
 }
 
 export async function buildServerReplicas({ source, replicaSource, output, mode = 'serial' },
-  { spawnProcess = spawn, capacity = runnerCapacity } = {}) {
+  { spawnProcess = spawn, capacity = runnerCapacity, onSchedule } = {}) {
   const scheduling = replicaScheduling(mode, capacity);
   const first = directory(source);
   const second = directory(replicaSource);
@@ -87,6 +94,7 @@ export async function buildServerReplicas({ source, replicaSource, output, mode 
     throw new Error('External replica build directory required.');
   }
   const replicas = [replicaBuild(first, work, 1), replicaBuild(second, work, 2)];
+  onSchedule?.(scheduling.mode);
   const started = performance.now();
   let replicaMilliseconds;
   if (scheduling.mode === 'parallel') {

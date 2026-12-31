@@ -25,9 +25,17 @@ const head = run('git', ['rev-parse', 'HEAD']);
 const second = join(output, 'replica-source');
 run('git', ['clone', '--no-hardlinks', '--no-checkout', source, second]);
 run('git', ['checkout', '--detach', head], second);
-const { binaries, serverReplicas } = await buildServerReplicas({
+const { binaries, serverReplicas, timing } = await buildServerReplicas({
   source, replicaSource: second, output, mode: process.env.ZRYNA_PORTABLE_REPLICA_MODE,
+}, {
+  onSchedule(mode) {
+    if (process.env.ZRYNA_PORTABLE_REPLICA_MODE) console.log('Server replica schedule', mode);
+  },
 });
+if (process.env.ZRYNA_PORTABLE_REPLICA_MODE) {
+  const { mode, totalMilliseconds, replicaMilliseconds } = timing;
+  console.log('Server replica timing', JSON.stringify({ mode, totalMilliseconds, replicaMilliseconds }));
+}
 const vsix = join(output, 'zryna-0.5.0.vsix');
 run(process.execPath, ['scripts/package-editor.mjs', '--out', vsix]);
 const repeated = join(output, 'zryna-repeated.vsix');
