@@ -32,12 +32,18 @@ retains the original build-bound manifest SHA, current-running-image identity, c
 hashes, modes, topology and alias checks. The original v1 distribution grammar, signatures,
 artifact identities and bundled bootstrap default remain unchanged.
 
-The source candidate uses the pinned [native recipe](../scripts/distribution/native-recipe-v2.json)
-and an actual main, safe `codex/*`, or safe `fix/*` branch ref with the selected commit/tree.
-The same bounded lowercase component grammar and exact clean-source proof apply to both
-candidate namespaces; their names grant no release or execution authority. This is separate
-from immutable version 0.2.3 release artifacts. It is not an authenticated outer production
-release, and this change does not publish or replace any release/tag.
+The pinned [native recipe](../scripts/distribution/native-recipe-v2.json) lists the original
+candidate prefixes in `sourceRefPolicy.candidatePrefixes`. The current
+[source ref check](../scripts/distribution/native-inventory-v2.mjs) accepts `main`, the recipe's
+candidate branches (including `fix/*`) and bounded `test/*` branches. For example,
+`test/windows-resource-calibration` is valid, but `test/a.lock` is rejected. Use safe lowercase components.
+The [source observer](../scripts/distribution/native-source-ref-v2.mjs) reads the checked-out
+branch or verifies the event and its head for a detached checkout. The producer still requires
+a clean checkout at the selected commit and tree.
+
+A branch name grants no release or execution authority. A source candidate is separate from
+the immutable 0.2.3 artifacts. It is not an authenticated outer production release and cannot
+publish or replace a release or tag.
 
 A trusted producer can build and verify an installation from a clean, committed checkout:
 
