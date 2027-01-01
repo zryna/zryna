@@ -55,6 +55,25 @@ native Linux editor under a virtual display; it does not prove a physical deskto
 Windows has its own native GUI job. Unit fixtures are only filesystem/parser/lifecycle controls.
 No zero-test, ignored or unavailable-host result counts as GUI acceptance.
 
+### Supplemental pilot observation
+
+After publishing the original host result, the trusted editor copies the authenticated
+scalar and control-flow examples into a fresh practice folder. It formats each file twice,
+saves it, invokes the installed Run command with typed selections and checks the scalar
+diagnostic, invalid formatting and undo. The controller checks the saved input hashes,
+manifest arguments and results and retains four outputs under `pilot-generated/`.
+
+Read `PILOT.json` alongside the matching accepted `RESULT.json` for that source and setup.
+Only `verified` records the four values 9, 26, 10 and -6. A failed exercise or mismatched
+output records `failed`. An absent terminal observation is `unavailable`. Missing receipts
+provide no evidence. The host leaves 45 seconds for receipt handling and shutdown.
+The controller reserves 15 seconds of the original deadline for
+final checks and shutdown. The nine original checks and their three captures stay separate.
+The observation covers typed commands on that build. Manual menu selection, independent
+participants and publication each require separate evidence.
+
+### Retained evidence
+
 RESULT.json, complete command logs, actual host result/inputs, installed/editor inventories and
 copied generated artifacts remain outside the checkout. Primary/cleanup failures stay distinct.
 The private stage is deliberately retained for independent inspection/owned cleanup; this helper

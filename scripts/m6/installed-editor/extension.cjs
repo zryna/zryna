@@ -100,6 +100,15 @@ function activate(context) {
       result.installedExtensionPhysicalBinding = extensionBinding;
       result.installedInventory = await verifyInstalled(extensionBinding.selectedRealPath, config.payload, undefined, config.installer);
       await publish(config.resultPath, result);
+      let pilot;
+      try {
+        const { exercise, withinBudget } = require('./pilot.cjs');
+        pilot = await withinBudget(config.pilotEnd, () => exercise(vscode, config, require('./host-checks.cjs')));
+      } catch {
+        pilot = { failed: true };
+      }
+      try { await publish(config.pilotPath, pilot); }
+      catch { console.warn('Supplemental pilot observation unavailable.'); }
     } catch (error) {
       if (config) await publish(config.failurePath, { failed: true, error: String(error.stack ?? error),
         untrustedRegistry: error.untrustedRegistryObservation ?? lastUntrustedRegistry,

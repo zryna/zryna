@@ -159,4 +159,4 @@ async function run(config) {
   return result;
 }
 
-module.exports = { run };
+module.exports = { run, format, until };
