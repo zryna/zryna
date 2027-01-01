@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import {
-  existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,9 @@ import {
   admitReleaseTransition, extractVerifiedProductionFiles, removeVerifiedProductionFiles,
 } from './run-installed-acceptance.mjs';
 import { cleanInstalledEnvironment, exactInstalledOutput } from './installed-lifecycle.mjs';
-import { createReleaseFile, MAX_RELEASE_FILE, readReleaseFile } from './release-files.mjs';
+import {
+  createReleaseFile, exactReleaseNames, MAX_RELEASE_FILE, readReleaseFile,
+} from './release-files.mjs';
 import { requireCleanHost } from './run-published-acceptance.mjs';
 import { verifySignedRelease } from './verify-signed-release.mjs';
 import { verifyArchive } from '../distribution/verify.mjs';
@@ -128,16 +130,49 @@ function runPortableProject(spawn, executable, projectParent, environment, suffi
   }
 }
 
+function directDirectory(root) {
+  if (!lstatSync(root).isDirectory()) reject('retained project directory is missing or indirect');
+  return root;
+}
+
 function retainedProject(projectRoot) {
-  return [
-    'zryna.package.json', 'zryna.lock.json', 'src/main.zry',
-    '.zryna/out/javascript-before-build.build/zryna-manifest-v1.json',
-    '.zryna/out/webassembly-before-build.build/zryna-manifest-v1.json',
-  ].map((path) => [path, readFileSync(join(projectRoot, ...path.split('/')))]);
+  try {
+    directDirectory(projectRoot);
+    const src = directDirectory(join(projectRoot, 'src'));
+    const store = directDirectory(join(projectRoot, '.zryna'));
+    const out = directDirectory(join(store, 'out'));
+    const published = new Set(readdirSync(out));
+    const files = [
+      readReleaseFile(projectRoot, 'zryna.package.json'),
+      readReleaseFile(projectRoot, 'zryna.lock.json'),
+      readReleaseFile(src, 'main.zry'),
+    ];
+    for (const [target, extension] of [['javascript', 'mjs'], ['webassembly', 'wasm']]) {
+      for (const operation of ['build', 'run']) {
+        const stem = `${target}-before-${operation}`;
+        const name = `${stem}.${operation}`;
+        if (!published.has(name)) reject('retained project bundle name differs');
+        const bundle = directDirectory(join(out, name));
+        const manifest = 'zryna-manifest-v1.json';
+        const names = readdirSync(bundle);
+        if (names.length !== 2 || !names.includes(target) || !names.includes(manifest)) {
+          reject('retained project bundle inventory differs');
+        }
+        const directory = join(bundle, target);
+        const payload = `${stem}.${extension}`;
+        exactReleaseNames(directory, [payload]);
+        files.push(readReleaseFile(bundle, manifest), readReleaseFile(directory, payload));
+      }
+    }
+    return files;
+  } catch (cause) {
+    throw new Error('R423-PUBLISHED-UPGRADE: cannot verify retained project files', { cause });
+  }
 }
 
 function assertRetained(projectRoot, retained) {
-  if (retained.some(([path, data]) => !readFileSync(join(projectRoot, ...path.split('/'))).equals(data))) {
+  const current = retainedProject(projectRoot);
+  if (current.length !== retained.length || retained.some((data, i) => !current[i].equals(data))) {
     reject('upgrade changed retained project source or outputs');
   }
 }
