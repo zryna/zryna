@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
-  mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,16 +21,13 @@ import {
 import { MAX_RELEASE_DOCUMENT } from '../scripts/distribution-release/release-files.mjs';
 import { runProductionCandidateBuild } from '../scripts/distribution-release/run-production-candidate-build.mjs';
 import { validateReleaseTagReceipt } from '../scripts/distribution-release/validate-release-tag-receipt.mjs';
+import {
+  installedCandidate, LINUX, WINDOWS, writeCandidateBuild,
+} from './release-production-candidate-fixture.mjs';
 
-const TARGET = 'x86_64-unknown-linux-gnu';
 const COMMIT = 'a'.repeat(40);
 const TREE = 'b'.repeat(40);
 const RECIPE = { format: 'zryna.distribution-recipe.v1', sha256: 'c'.repeat(64) };
-const FILES = {
-  archive: `zryna-0.2.3-${TARGET}.tar.gz`,
-  buildReceipt: `zryna-0.2.3-${TARGET}.build-receipt.json`,
-  sbom: `zryna-0.2.3-${TARGET}.spdx.json`,
-};
 
 function authority() {
   const runId = '34752906563';
@@ -64,25 +61,18 @@ function roots(t) {
   return root;
 }
 
-function build(root, replica, archive = Buffer.from('candidate archive')) {
-  mkdirSync(root);
-  const bytes = {
-    archive, buildReceipt: Buffer.from('{}'),
-    sbom: Buffer.from('{"spdxVersion":"SPDX-2.3"}'),
-  };
-  const artifacts = Object.fromEntries(Object.entries(FILES).map(([key, path]) => [key, {
-    path, size: bytes[key].length, sha256: sha256(bytes[key]),
-  }]));
-  const value = {
-    format: 'zryna.production-candidate-build-result.v1', status: 'production-candidate',
-    productionAdmission: 'forbidden', version: '0.2.3', target: TARGET, replica,
-    observedSource: authority().source, intendedRelease: authority().intendedRelease,
-    recipe: RECIPE, artifacts,
-  };
-  for (const [key, path] of Object.entries(FILES)) writeFileSync(join(root, path), bytes[key]);
-  writeFileSync(join(root, 'production-candidate-build-result.json'),
-    `${canonicalBounded(value)}\n`);
-  return value;
+function reproduce(root, target, archive = Buffer.from('candidate archive')) {
+  const firstRoot = join(root, 'first');
+  const secondRoot = join(root, 'second');
+  const inputRoot = join(root, 'reproduced');
+  const { source, intendedRelease } = authority();
+  const build = { target, archive, source, intendedRelease, recipe: RECIPE };
+  writeCandidateBuild(firstRoot, 1, build);
+  writeCandidateBuild(secondRoot, 2, build);
+  const reproduced = compareProductionCandidateBuilds({
+    firstRoot, secondRoot, outputRoot: inputRoot, target,
+  });
+  return { inputRoot, reproduced };
 }
 
 test('candidate authority distinguishes observed main from an unobserved intended tag', () => {
@@ -111,7 +101,7 @@ test('candidate runner rejects qualification admission before any production bui
   mkdirSync(sourceRoot);
   writeFileSync(join(admissionRoot, 'qualification-source.json'), '{}');
   await assert.rejects(() => runProductionCandidateBuild({
-    admissionRoot, outputRoot, sourceRoot, target: TARGET, replica: 1,
+    admissionRoot, outputRoot, sourceRoot, target: LINUX, replica: 1,
     environment: {
       GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: 'zryna/zryna',
       GITHUB_REF: 'refs/heads/main', GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'main',
@@ -137,7 +127,7 @@ test('candidate runner fails closed while the production recipe digest is unacce
     ? Buffer.from(`100644 blob ${'e'.repeat(40)}\tscripts/distribution/release-recipe-v1.json\0`)
     : recipe });
   await assert.rejects(() => runProductionCandidateBuild({
-    admissionRoot, outputRoot, sourceRoot, target: TARGET, replica: 1, spawn,
+    admissionRoot, outputRoot, sourceRoot, target: LINUX, replica: 1, spawn,
     acceptedRecipeSha256: null,
     environment: {
       GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REPOSITORY: 'zryna/zryna',
@@ -145,80 +135,76 @@ test('candidate runner fails closed while the production recipe digest is unacce
       GITHUB_REF_PROTECTED: 'true', GITHUB_SHA: COMMIT, GITHUB_WORKFLOW_SHA: COMMIT,
       GITHUB_WORKFLOW_REF:
         'zryna/zryna/.github/workflows/release-production-candidate.yml@refs/heads/main',
-      ZRYNA_TARGET: TARGET, ZRYNA_REPLICA: '1',
+      ZRYNA_TARGET: LINUX, ZRYNA_REPLICA: '1',
     },
   }), /recipe bytes differ from the independently accepted digest/);
 });
 
-test('candidate replicas reproduce and installed acceptance remains publication-forbidden', async (t) => {
-  const root = roots(t);
-  const firstRoot = join(root, 'first');
-  const secondRoot = join(root, 'second');
-  const reproducedRoot = join(root, 'reproduced');
-  const acceptanceRoot = join(root, 'acceptance');
-  const workRoot = join(root, 'work');
-  build(firstRoot, 1);
-  build(secondRoot, 2);
-  mkdirSync(workRoot);
-  const reproduced = compareProductionCandidateBuilds({
-    firstRoot, secondRoot, outputRoot: reproducedRoot, target: TARGET,
+for (const [target, other, native] of [
+  [LINUX, WINDOWS, 'built-and-ran'],
+  [WINDOWS, LINUX, 'unsupported'],
+]) {
+  test(`candidate installation binds the exact source and archive for ${target}`, async (t) => {
+    const root = roots(t);
+    const archive = Buffer.from(`candidate archive for ${target}`);
+    const archiveSha256 = sha256(archive);
+    const { inputRoot, reproduced } = reproduce(root, target, archive);
+    assert.throws(() => validateReproduction(reproduced, target),
+      /R406-REPRODUCTION: reproduction result schema differs/);
+    const outputRoot = join(root, 'acceptance');
+    const workRoot = join(root, 'work');
+    mkdirSync(workRoot);
+    const { source, intendedRelease } = authority();
+    const { files, distribution, spawn, nativeOperations } = installedCandidate(target);
+    const receipt = await acceptProductionCandidate({
+      inputRoot, outputRoot, workRoot, target, spawn,
+      verifyArchiveImpl: async (bytes, descriptor, options) => {
+        assert.deepEqual(options, { productionCandidate: true });
+        assert.deepEqual(bytes, archive);
+        assert.equal(descriptor.target.triple, target);
+        assert.equal(descriptor.target.archiveFormat, target === LINUX ? 'tar-gzip' : 'zip');
+        assert.equal(descriptor.sha256, archiveSha256);
+        assert.deepEqual(descriptor.source, source);
+        assert.deepEqual(descriptor.recipe, RECIPE);
+        return { archiveSha256, files, distribution };
+      },
+    });
+    assert.deepEqual(nativeOperations, target === LINUX ? ['build', 'run'] : ['run']);
+    const expected = {
+      format: 'zryna.production-candidate-installed-acceptance.v1',
+      status: 'production-candidate', productionAdmission: 'forbidden',
+      observedSource: source, intendedRelease, target, archiveSha256,
+      checks: {
+        collision: true, relocated: true, path: true, version: true, locale: 'tr_TR.UTF-8',
+        project: true, javascript: true, webassembly: true, native, tamperSubjects: 3,
+        uninstall: true, userFilesRetained: true,
+      },
+    };
+    assert.deepEqual(receipt, expected);
+    const name = 'production-candidate-installed-acceptance.json';
+    assert.deepEqual(readdirSync(outputRoot), [name]);
+    const saved = readFileSync(join(outputRoot, name));
+    assert.deepEqual(parseCanonical(saved.toString('utf8')), expected);
+    assert.deepEqual(saved, Buffer.from(`${canonicalBounded(expected)}\n`));
   });
-  assert.throws(() => validateReproduction(reproduced, TARGET),
-    /R406-REPRODUCTION: reproduction result schema differs/);
-  const archiveSha256 = reproduced.artifacts.archive.sha256;
-  const files = [
-    { path: 'VERSION', mode: 0o644, data: Buffer.from('0.2.3\n') },
-    { path: 'bin/zryna', mode: 0o755, data: Buffer.from('cli') },
-    { path: 'runtime/node/bin/node', mode: 0o755, data: Buffer.from('runtime') },
-    { path: 'lib/zryna/bootstrap/worker.mjs', mode: 0o644, data: Buffer.from('provider') },
-    { path: 'metadata/distribution.json', mode: 0o644, data: Buffer.from('{}\n') },
-  ];
-  const spawn = (executable, args, options) => {
-    const tampered = executable.includes('tampered-');
-    const operation = args[0];
-    const project = join(options.cwd, 'hello');
-    if (operation === 'new') {
-      mkdirSync(join(project, 'src'), { recursive: true });
-      writeFileSync(join(project, 'zryna.package.json'), '{}\n');
-      writeFileSync(join(project, 'zryna.lock.json'), '{}\n');
-      writeFileSync(join(project, 'src', 'main.zry'), 'export function main(): i32 { return 42; }\n');
-    } else if (['build', 'run'].includes(operation) && !tampered) {
-      const name = args[args.indexOf('--name') + 1];
-      const bundle = join(project, '.zryna', 'out', `${name}.${operation}`);
-      mkdirSync(bundle, { recursive: true });
-      writeFileSync(join(bundle, 'zryna-manifest-v1.json'), '{}\n');
-    }
-    return { status: tampered ? 2 : 0, signal: null,
-      stdout: Buffer.from(operation === '--version' ? 'zryna 0.2.3\n'
-        : operation === 'run' ? `${args[args.indexOf('--target') + 1]}: i32 42\n` : ''),
-      stderr: Buffer.from(tampered ? 'error[ZRYNA-C4220]: changed installation\n' : '') };
-  };
-  const receipt = await acceptProductionCandidate({
-    inputRoot: reproducedRoot, outputRoot: acceptanceRoot, workRoot, target: TARGET, spawn,
-    verifyArchiveImpl: async (_archive, _descriptor, options) => {
-      assert.deepEqual(options, { productionCandidate: true });
-      return { archiveSha256, files, distribution: { files: [
-        { path: 'lib/zryna/bootstrap/worker.mjs', role: 'provider' },
-        { path: 'runtime/node/bin/node', role: 'runtime' },
-      ] } };
-    },
+
+  test(`candidate installation rejects ${other} evidence for ${target}`, async (t) => {
+    const root = roots(t);
+    const { inputRoot } = reproduce(root, other);
+    const outputRoot = join(root, 'acceptance');
+    const workRoot = join(root, 'work');
+    mkdirSync(workRoot);
+    await assert.rejects(acceptProductionCandidate({
+      inputRoot, outputRoot, workRoot, target,
+      verifyArchiveImpl: () => assert.fail('unexpected archive verification'),
+      spawn: () => assert.fail('unexpected installed command'),
+    }), /R406-PRODUCTION-CANDIDATE-REPRODUCTION: reproduction identity differs/);
+    assert(!existsSync(outputRoot));
   });
-  assert.equal(receipt.productionAdmission, 'forbidden');
-  assert.equal(receipt.intendedRelease.tagProvenance, 'not-observed');
-  assert.equal(parseCanonical(readFileSync(join(acceptanceRoot,
-    'production-candidate-installed-acceptance.json'), 'utf8')).archiveSha256, archiveSha256);
-});
+}
 
 test('candidate reproduction rejects malformed build evidence', (t) => {
-  const root = roots(t);
-  const firstRoot = join(root, 'first');
-  const secondRoot = join(root, 'second');
-  const reproducedRoot = join(root, 'reproduced');
-  build(firstRoot, 1);
-  build(secondRoot, 2);
-  const value = compareProductionCandidateBuilds({
-    firstRoot, secondRoot, outputRoot: reproducedRoot, target: TARGET,
-  });
+  const { reproduced: value } = reproduce(roots(t), LINUX);
   for (const mutate of [
     (copy) => { copy.builds[0].unexpected = true; },
     (copy) => { copy.builds[0].manifestSha256 = 'not-a-digest'; },
@@ -226,7 +212,7 @@ test('candidate reproduction rejects malformed build evidence', (t) => {
   ]) {
     const copy = structuredClone(value);
     mutate(copy);
-    assert.throws(() => validateProductionCandidateReproduction(copy, TARGET),
+    assert.throws(() => validateProductionCandidateReproduction(copy, LINUX),
       /R406-PRODUCTION-CANDIDATE-REPRODUCTION/);
   }
 });
@@ -240,7 +226,7 @@ test('candidate installed-acceptance CLI recognizes the literal boolean switch',
     resolve(import.meta.dirname, '..', 'scripts', 'distribution-release',
       'run-installed-acceptance.mjs'),
     '--input', inputRoot, '--output', outputRoot, '--work', workRoot, '--candidate', 'true',
-  ], { encoding: 'utf8', env: { ...process.env, ZRYNA_TARGET: TARGET } });
+  ], { encoding: 'utf8', env: { ...process.env, ZRYNA_TARGET: LINUX } });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /production-candidate-reproduction\.json/);
   assert.doesNotMatch(result.stderr, /optional --candidate true/);
@@ -248,23 +234,16 @@ test('candidate installed-acceptance CLI recognizes the literal boolean switch',
 
 test('candidate installed-acceptance CLI reads archives beyond the document bound', (t) => {
   const root = roots(t);
-  const firstRoot = join(root, 'first');
-  const secondRoot = join(root, 'second');
-  const inputRoot = join(root, 'input');
   const outputRoot = join(root, 'output');
   const workRoot = join(root, 'work');
   const archive = Buffer.alloc(MAX_RELEASE_DOCUMENT + 1, 0x78);
-  build(firstRoot, 1, archive);
-  build(secondRoot, 2, archive);
-  compareProductionCandidateBuilds({
-    firstRoot, secondRoot, outputRoot: inputRoot, target: TARGET,
-  });
+  const { inputRoot } = reproduce(root, LINUX, archive);
   mkdirSync(workRoot);
   const result = spawnSync(process.execPath, [
     resolve(import.meta.dirname, '..', 'scripts', 'distribution-release',
       'run-installed-acceptance.mjs'),
     '--input', inputRoot, '--output', outputRoot, '--work', workRoot, '--candidate', 'true',
-  ], { encoding: 'utf8', env: { ...process.env, ZRYNA_TARGET: TARGET } });
+  ], { encoding: 'utf8', env: { ...process.env, ZRYNA_TARGET: LINUX } });
   assert.equal(result.status, 1);
   const expectedRejection = process.versions.node === '22.22.1'
       && process.versions.zlib === '1.3.1-e00f703'

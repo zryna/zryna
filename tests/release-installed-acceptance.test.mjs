@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+  lstatSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -12,6 +12,7 @@ import {
   acceptReproducedRelease, admitReleaseTransition, extractVerifiedProductionFiles,
   removeVerifiedProductionFiles, runInstalledAcceptance,
 } from '../scripts/distribution-release/run-installed-acceptance.mjs';
+import { checkIncompleteUpgrade } from './release-installed-recovery.mjs';
 
 function file(path, mode = 0o644, value = path) {
   return { path, mode, data: Buffer.from(value) };
@@ -19,7 +20,10 @@ function file(path, mode = 0o644, value = path) {
 
 function fixture(t, target = 'x86_64-pc-windows-msvc') {
   const root = mkdtempSync(join(tmpdir(), 'zryna-installed-acceptance-test-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  t.after(() => {
+    rmSync(root, { recursive: true, force: true });
+    assert.throws(() => lstatSync(root), { code: 'ENOENT' });
+  });
   const archive = Buffer.from('authenticated production archive');
   const windows = target === 'x86_64-pc-windows-msvc';
   const descriptor = {
@@ -249,6 +253,22 @@ test('owned removal retains foreign files and rejects changed owned bytes before
   assert.throws(() => removeVerifiedProductionFiles(changed, f.files), /changed before removal/);
   assert.equal(readFileSync(join(changed, 'bin', 'zryna.exe'), 'utf8'), 'compiled cli');
 });
+
+for (const target of ['x86_64-unknown-linux-gnu', 'x86_64-pc-windows-msvc']) {
+  for (const previousVersion of ['0.2.1', '0.2.2']) {
+    test(`recovers a missing runtime after upgrading ${previousVersion} to 0.2.3 (${target})`, (t) => {
+      const f = fixture(t, target);
+      const previousFiles = f.files.map((entry) => {
+        if (entry.path === 'VERSION') return file(entry.path, entry.mode, `${previousVersion}\n`);
+        if (entry.mode === 0o755) {
+          return file(entry.path, entry.mode, `${entry.path} ${previousVersion}`);
+        }
+        return entry;
+      });
+      checkIncompleteUpgrade(f, previousVersion, previousFiles);
+    });
+  }
+}
 
 test('fixture-only release transition admission accepts upgrades and rejects downgrade or reinstall', () => {
   assert.deepEqual(admitReleaseTransition('0.2.1', '0.2.3'),
