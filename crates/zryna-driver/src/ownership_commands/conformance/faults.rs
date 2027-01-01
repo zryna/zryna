@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use super::super::{execute_with_fault, observation::Fault};
 use super::*;
 
@@ -7,51 +9,73 @@ fn fixed_injected_faults_preserve_typed_outcomes_and_logical_cleanup() {
     let registry = registry();
     let cases = registry["faults"].as_array().expect("fixed fault corpus");
     assert_eq!(cases.len(), 26);
+    let results = cases.iter().map(|case| (case, OnceLock::new())).collect::<Vec<_>>();
+    fixed_cases::for_each(&results, |(case, result)| {
+        assert!(result.set(observe_case(&registry, case)).is_ok(), "one result per fault case");
+    });
+
+    let mut outcomes = 0;
     let mut failures = Vec::new();
-    for case in cases {
-        let fixture = case["fixture"].as_str().expect("fixed test authority");
-        let code = u32::try_from(case["fault"]["code"].as_u64().expect("fixed test authority"))
-            .expect("fixed test authority");
-        let ordinal =
-            u32::try_from(case["fault"]["ordinal"].as_u64().expect("fixed test authority"))
-                .expect("fixed test authority");
-        let expected: Vec<crate::OwnershipTraceEvent> =
-            serde_json::from_value(case["trace"].clone()).expect("fixed test authority");
-        for target in
-            [TargetSelection::JavaScript, TargetSelection::WebAssembly, TargetSelection::Native]
-        {
-            if target == TargetSelection::Native
-                && !cfg!(all(target_os = "linux", target_arch = "x86_64"))
-            {
-                continue;
-            }
-            let workspace = fixture_workspace();
-            install(workspace.root(), &registry, fixture);
-            let prepared = prepare_data_ownership_for_test(
-                &request(workspace.root(), target),
-                Some(("score".to_owned(), vec![])),
-            )
-            .expect("source-valid fault fixture");
-            let fault = Fault::new(code, ordinal).expect("bounded fault");
-            match execute_with_fault(&prepared, Some(fault)) {
-                Ok(bundle) => {
-                    let result = &bundle.results()[0];
-                    if serde_json::to_value(result.outcome()).expect("fixed test authority")
-                        != case["expected"]
-                        || result.trace() != expected
-                    {
-                        failures.push(format!("{fixture} {code}@{ordinal} {target:?}: {result:?}"));
-                    }
-                    fs::remove_dir_all(bundle.path()).expect("remove complete observation bundle");
-                }
-                Err(error) => {
-                    failures.push(format!("{fixture} {code}@{ordinal} {target:?}: {error:?}"));
-                }
-            }
-            assert_no_artifacts(workspace.root());
-        }
+    for (_, result) in results {
+        let (case_outcomes, case_failures) =
+            result.into_inner().expect("every fault case observed");
+        outcomes += case_outcomes;
+        failures.extend(case_failures);
     }
     assert!(failures.is_empty(), "fault conformance failures:\n{}", failures.join("\n"));
+    let expected_outcomes =
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) { 78 } else { 52 };
+    assert_eq!(outcomes, expected_outcomes);
+    eprintln!("injected fault observations: {outcomes}");
+}
+
+fn observe_case(registry: &Value, case: &Value) -> (usize, Vec<String>) {
+    let mut outcomes = 0;
+    let mut failures = Vec::new();
+    let fixture = case["fixture"].as_str().expect("fixed test authority");
+    let code = u32::try_from(case["fault"]["code"].as_u64().expect("fixed test authority"))
+        .expect("fixed test authority");
+    let ordinal = u32::try_from(case["fault"]["ordinal"].as_u64().expect("fixed test authority"))
+        .expect("fixed test authority");
+    let expected: Vec<crate::OwnershipTraceEvent> =
+        serde_json::from_value(case["trace"].clone()).expect("fixed test authority");
+    for target in
+        [TargetSelection::JavaScript, TargetSelection::WebAssembly, TargetSelection::Native]
+    {
+        if target == TargetSelection::Native
+            && !cfg!(all(target_os = "linux", target_arch = "x86_64"))
+        {
+            continue;
+        }
+        let workspace = fixture_workspace();
+        install(workspace.root(), registry, fixture);
+        let prepared = prepare_data_ownership_for_test(
+            &request(workspace.root(), target),
+            Some(("score".to_owned(), vec![])),
+        )
+        .expect("source-valid fault fixture");
+        let fault = Fault::new(code, ordinal).expect("bounded fault");
+        match execute_with_fault(&prepared, Some(fault)) {
+            Ok(bundle) => {
+                let [result] = bundle.results() else {
+                    panic!("{fixture} {code}@{ordinal} {target:?}: expected one outcome");
+                };
+                outcomes += 1;
+                if serde_json::to_value(result.outcome()).expect("fixed test authority")
+                    != case["expected"]
+                    || result.trace() != expected
+                {
+                    failures.push(format!("{fixture} {code}@{ordinal} {target:?}: {result:?}"));
+                }
+                fs::remove_dir_all(bundle.path()).expect("remove complete observation bundle");
+            }
+            Err(error) => {
+                failures.push(format!("{fixture} {code}@{ordinal} {target:?}: {error:?}"));
+            }
+        }
+        assert_no_artifacts(workspace.root());
+    }
+    (outcomes, failures)
 }
 
 #[test]

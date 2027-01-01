@@ -40,11 +40,13 @@ pub(crate) fn fixture_workspace() -> FixtureWorkspace {
     let root =
         env::temp_dir().join(format!("zryna-ownership-driver-{}-{sequence}", std::process::id()));
     fs::create_dir(&root).expect("candidate fixture workspace");
+    let workspace = FixtureWorkspace { root };
     let source = repository_root().join("tests/m3-fixtures/candidate-modules");
     for name in ["main.zry", "math.zry"] {
-        fs::copy(source.join(name), root.join(name)).expect("candidate fixture source copy");
+        fs::copy(source.join(name), workspace.root().join(name))
+            .expect("candidate fixture source copy");
     }
-    FixtureWorkspace { root }
+    workspace
 }
 
 pub(crate) fn adapter_root() -> PathBuf {
