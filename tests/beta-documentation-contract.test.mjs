@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import './beta-pilot-intake.test.mjs';
 
@@ -26,6 +29,35 @@ function checkReleaseBoundary(distribution, installation, roadmap) {
   assert(beta.includes('external pilot and final beta record in #424 remain open'));
   assert(beta.includes('four public v0.2.3 upgrade paths'));
   assert(beta.includes('checkout M2/M3 comparison lane is not installed-distribution evidence'));
+}
+
+function retainedInstallationExamples(installation) {
+  const recovery = installation.split('\n## Return to a retained installation\n')[1]?.split('\n## ')[0] ?? '';
+  const examples = [...recovery.matchAll(/^\x60{3}(sh|powershell)\n([\s\S]+?)^\x60{3}$/gm)];
+  assert.deepEqual(examples.map(match => match[1]), ['sh', 'powershell']);
+  return { recovery, linux: examples[0][2], windows: examples[1][2] };
+}
+
+function checkRetainedInstallation(installation) {
+  const { recovery, linux, windows } = retainedInstallationExamples(installation);
+  assert.match(linux, /case "\$\{previous_install:-\}" in\s*\/\*\) ;;/);
+  assert.match(linux, /CDPATH= cd -P -- "\$previous_install" \|\| exit 1\n  previous_install="\$PWD"/);
+  assert.match(linux, /if \[ "\$previous_install" = \/ \]; then/);
+  assert.match(linux, /actual_version="\$\("\$previous_install\/bin\/zryna" --version\)"/);
+  assert.match(linux, /\[ "\$actual_version" != "zryna \$previous_version" \]/);
+
+  assert.match(windows, /\$previousInstall -notmatch '[^'\n]+'/);
+  assert.match(windows, /\[IO\.Path\]::GetFullPath\(\$previousInstall\)/);
+  assert.match(windows, /\$previousInstall -eq \[IO\.Path\]::GetPathRoot\(\$previousInstall\)/);
+  assert.match(windows, /\$previousExe = Join-Path \$previousInstall 'bin\\zryna\.exe'/);
+  assert.match(windows, /\$actualVersion = & \$previousExe --version/);
+  assert.match(windows, /\$actualVersion -cne "zryna \$previousVersion"/);
+
+  const scope = normalized(recovery);
+  assert.match(scope, /previously authenticated v0\.2\.1 or v0\.2\.2 installation/);
+  assert.match(scope, /published withdrawal notice/);
+  assert.match(scope, /Preserve both installation directories, your projects, and their outputs/);
+  assert.match(scope, /a separate project copy already known to work with the previous compiler/);
 }
 
 function checkPilotBoundary(pilot, setup) {
@@ -102,6 +134,75 @@ test('pilot report rejects changed setup rows, M3 Run and broader removal instru
 test('beta release docs retain completed upgrades and open external pilot gates', () => {
   checkReleaseBoundary(read('BETA_DISTRIBUTION'), read('BETA_INSTALLATION'), read('ROADMAP'));
 });
+
+test('beta recovery selects only a retained installation and requires its exact version', () => {
+  const installation = read('BETA_INSTALLATION');
+  checkRetainedInstallation(installation);
+  for (const [before, after] of [
+    ['case "${previous_install:-}" in', 'case "$PWD" in'],
+    ['CDPATH= cd -P -- "$previous_install"', 'CDPATH= cd -- "$previous_install"'],
+    ['"$previous_install/bin/zryna" --version', 'zryna --version'],
+    ['$previousInstall -eq [IO.Path]::GetPathRoot($previousInstall)', '$false'],
+    ['$actualVersion -cne "zryna $previousVersion"', '$false'],
+  ]) {
+    assert(installation.includes(before), before);
+    assert.throws(() => checkRetainedInstallation(installation.replace(before, after)), before);
+  }
+});
+
+test('Linux recovery preserves physical paths through symlinks and trailing newlines',
+  { skip: process.platform !== 'linux' }, (t) => {
+    const { linux } = retainedInstallationExamples(read('BETA_INSTALLATION'));
+    const root = mkdtempSync(resolve(tmpdir(), 'zryna-retained-installation-'));
+    t.after(() => rmSync(root, { recursive: true }));
+
+    const logical = join(root, 'logical');
+    const physical = join(root, 'physical\n');
+    const trimmed = join(root, 'physical');
+    const child = join(physical, 'child');
+    const trace = join(root, 'selected');
+    mkdirSync(child, { recursive: true });
+    for (const [directory, selection] of [
+      [logical, 'logical'], [physical, 'physical'], [trimmed, 'trimmed'],
+    ]) {
+      const bin = join(directory, 'bin');
+      mkdirSync(bin, { recursive: true });
+      writeFileSync(join(bin, 'zryna'),
+        '#!/bin/sh\n'
+        + '[ "$#" = 1 ] && [ "$1" = --version ] || exit 64\n'
+        + "printf '%s\\n' " + selection + ' >> "$ROLLBACK_TRACE"\n'
+        + "printf '%s\\n' 'zryna 0.2.2'\n",
+        { mode: 0o700 });
+    }
+    const alias = join(logical, 'alias');
+    symlinkSync(child, alias, 'dir');
+
+    // Preserve the literal /.. so the shell resolves it after traversing the link.
+    const script = linux.replace("previous_install=''", 'previous_install="$ROLLBACK_PATH"');
+    assert.notEqual(script, linux);
+    function invoke({ path, snippet = script }) {
+      return spawnSync('/bin/sh', ['-c', snippet], {
+        encoding: 'utf8',
+        env: { ROLLBACK_PATH: path, ROLLBACK_TRACE: trace },
+      });
+    }
+    const result = invoke({ path: alias + '/..' });
+    assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+    assert.equal(result.stdout, 'zryna 0.2.2\n');
+    assert.equal(readFileSync(trace, 'utf8'), 'physical\n');
+    for (const rejected of [
+      { path: '' },
+      { path: 'relative' },
+      { path: '/.' },
+      { path: join(root, 'missing') },
+      { path: '', snippet: linux.replace("previous_install=''", 'unset previous_install') },
+    ]) {
+      const rejectedResult = invoke(rejected);
+      assert.equal(rejectedResult.status, 1, rejectedResult.stderr);
+      assert.equal(rejectedResult.stdout, '');
+      assert.equal(readFileSync(trace, 'utf8'), 'physical\n');
+    }
+  });
 
 test('pilot kit binds current setup while retaining historical and checkout evidence boundaries', () => {
   checkPilotBoundary(read('BETA_PILOT_KIT'), read('PORTABLE_SETUP'));

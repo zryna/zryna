@@ -1,8 +1,8 @@
 // Frozen engineering declaration, never a numeric-table anchor or authentication/admission issuer.
 import assert from 'node:assert/strict';
 import { canonical, exact, parse, sha256 } from './input.mjs';
-export const PROSPECTIVE_POLICY_SHA256 = '42f0b1e58e32132ef2574a198b05e8f4ca6a0c028b6e68163b4c3e7ccbbb5241';
-const METHODOLOGY_SHA256 = 'c16cf8c27b033b5b546bb00871f2323c230b840af210171bfa486d74d535a2e0';
+export const PROSPECTIVE_POLICY_SHA256 = '45878563c67caa27bade3a29689f661667be119cb3a72f6d05f29cc183c32b49';
+const METHODOLOGY_SHA256 = '47848afcfa7048ff26695f13e9d40fbe03c5c0c9e9d79ae634b40175f8208d99';
 export function parseProspectivePolicy(bytes) {
   assert.equal(arguments.length, 1, 'S418 policy: no caller expected digest, override or admission input');
   const declaration = parse(bytes); // Existing canonical JSON/byte/node/depth limits; no file or process IO.

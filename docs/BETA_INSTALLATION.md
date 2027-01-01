@@ -119,6 +119,79 @@ it is not a passing upgrade result.
 Exact-current identity remains accepted; every other compiler pair and every profile, target,
 manifest, frozen-lock, and source-inventory mismatch remains rejected. A later release needs its
 own exact public-host evidence. Always install a newer release into a separate empty directory,
-switch the session PATH only after success, and retain the old installation for rollback. Never
+switch the session PATH only after success, and retain the old installation separately. Never
 extract over the old root. These compiler-release results do not qualify the outer portable setup
 candidate or complete [#424's external beta pilot](https://github.com/zryna/zryna/issues/424).
+
+## Return to a retained installation
+
+Use this procedure only with an intact, previously authenticated v0.2.1 or v0.2.2 installation
+for this host. Check any published withdrawal notice before using it. If you cannot identify a
+known-good previous installation, preserve your projects and wait for release guidance.
+
+Fill in the empty path with the retained installation's absolute path (a local drive path on
+Windows). Set the expected version to match that installation. The command prints the exact
+version on success, even if your session PATH still selects v0.2.3.
+
+### Linux
+
+```sh
+(
+  previous_install=''
+  previous_version='0.2.2'
+  case "$previous_version" in
+    0.2.1|0.2.2) ;;
+    *) printf '%s\n' 'Choose version 0.2.1 or 0.2.2.' >&2; exit 1 ;;
+  esac
+  case "${previous_install:-}" in
+    /*) ;;
+    *) printf '%s\n' 'Set previous_install to an absolute path.' >&2; exit 1 ;;
+  esac
+  CDPATH= cd -P -- "$previous_install" || exit 1
+  previous_install="$PWD"
+  if [ "$previous_install" = / ]; then
+    printf '%s\n' 'Choose an installation directory below the filesystem root.' >&2
+    exit 1
+  fi
+  actual_version="$("$previous_install/bin/zryna" --version)" || exit 1
+  if [ "$actual_version" != "zryna $previous_version" ]; then
+    printf 'Expected zryna %s. Got %s.\n' "$previous_version" "$actual_version" >&2
+    exit 1
+  fi
+  printf '%s\n' "$actual_version"
+)
+```
+
+### Windows PowerShell
+
+```powershell
+& {
+    $previousInstall = ''
+    $previousVersion = '0.2.2'
+    if ($previousVersion -notin '0.2.1', '0.2.2') {
+        throw 'Choose version 0.2.1 or 0.2.2.'
+    }
+    if ($previousInstall -notmatch '^[A-Za-z]:[\\/]') {
+        throw 'Set previousInstall to an absolute local drive path.'
+    }
+    $previousInstall = [IO.Path]::GetFullPath($previousInstall)
+    if ($previousInstall -eq [IO.Path]::GetPathRoot($previousInstall)) {
+        throw 'Choose an installation directory below the drive root.'
+    }
+    $previousExe = Join-Path $previousInstall 'bin\zryna.exe'
+    if (-not (Test-Path -LiteralPath $previousExe -PathType Leaf)) {
+        throw "Missing executable: $previousExe"
+    }
+    $actualVersion = & $previousExe --version
+    if ($LASTEXITCODE -ne 0 -or @($actualVersion).Count -ne 1 -or
+        $actualVersion -cne "zryna $previousVersion") {
+        throw "Expected zryna $previousVersion. Got $actualVersion."
+    }
+    $actualVersion
+}
+```
+
+Keep using the older executable's absolute path. Preserve both installation directories, your
+projects, and their outputs. Use a separate project copy already known to work with the previous
+compiler. A project created or changed with a newer compiler may be rejected. Keep each
+installation intact and leave project metadata as written by its compiler.

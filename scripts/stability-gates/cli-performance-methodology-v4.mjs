@@ -1,7 +1,7 @@
 // Pure declaration/argv expansion only. No process launch, collector, baseline or threshold issuer.
 import assert from 'node:assert/strict';
 import { canonical, parse, portable, sha256 } from './input.mjs';
-const SNAPSHOT = 'c16cf8c27b033b5b546bb00871f2323c230b840af210171bfa486d74d535a2e0';
+const SNAPSHOT = '47848afcfa7048ff26695f13e9d40fbe03c5c0c9e9d79ae634b40175f8208d99';
 export function validateMethodology(document) {
   canonical(document);
   assert.equal(document.format, 'zryna.cli-performance-methodology.draft.v4');
