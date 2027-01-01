@@ -3,7 +3,7 @@ import {
   existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { sha256 } from '../scripts/distribution-release/canonical.mjs';
 import { acceptPublishedUpgrade } from '../scripts/distribution-release/run-published-upgrade-acceptance.mjs';
@@ -130,6 +130,11 @@ function replaceByte(path) {
   writeFileSync(path, bytes);
 }
 
+function changeCase(path) {
+  renameSync(path, `${path}.tmp`);
+  renameSync(`${path}.tmp`, join(dirname(path), basename(path).toUpperCase()));
+}
+
 const JAVASCRIPT_BUILD = 'javascript-before-build.build/javascript/javascript-before-build.mjs';
 const WEBASSEMBLY_BUILD = 'webassembly-before-build.build/webassembly/webassembly-before-build.wasm';
 const WEBASSEMBLY_RUN = 'webassembly-before-run.run/webassembly/webassembly-before-run.wasm';
@@ -137,10 +142,7 @@ const JAVASCRIPT_RUN_MANIFEST = 'javascript-before-run.run/zryna-manifest-v1.jso
 const RETAINED_CHANGES = [
   ['same-length JavaScript BUILD payload change', JAVASCRIPT_BUILD, replaceByte],
   ['same-length WebAssembly RUN payload change', WEBASSEMBLY_RUN, replaceByte],
-  ['renamed JavaScript RUN bundle', 'javascript-before-run.run', (path) => {
-    renameSync(path, `${path}.tmp`);
-    renameSync(`${path}.tmp`, `${path.slice(0, -3)}RUN`);
-  }],
+  ['renamed JavaScript RUN bundle', 'javascript-before-run.run', changeCase],
   ['missing WebAssembly BUILD payload', WEBASSEMBLY_BUILD, unlinkSync],
   ['unexpected file in a retained RUN bundle', 'javascript-before-run.run/extra.txt',
     (path) => writeFileSync(path, 'unexpected\n', { flag: 'wx' })],
@@ -172,6 +174,8 @@ for (const previousVersion of ['0.2.1', '0.2.2']) {
 
   const cases = [
     ...RETAINED_CHANGES.map(([label, path, change]) => [label, `.zryna/out/${path}`, change]),
+    ...['.', 'src', 'src/main.zry', 'zryna.package.json', 'zryna.lock.json', '.zryna', '.zryna/out']
+      .map((path) => [`case change to ${path === '.' ? 'hello' : path}`, path, changeCase]),
     ['changed project lock', 'zryna.lock.json', (path) => writeFileSync(path, '{"changed":true}\n')],
   ];
   for (const [label, path, change] of cases) {
@@ -180,7 +184,7 @@ for (const previousVersion of ['0.2.1', '0.2.2']) {
       let changed = false;
       const spawn = (executable, args, options) => {
         const result = mockSpawn(executable, args, options);
-        if (args[0] === 'build' && args.includes('javascript-after-build')) {
+        if (args[0] === 'run' && args.includes('webassembly-after-run')) {
           change(join(options.cwd, 'hello', path));
           changed = true;
         }

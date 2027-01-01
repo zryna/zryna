@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import {
   existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalBounded, sha256 } from './canonical.mjs';
 import {
@@ -130,16 +130,19 @@ function runPortableProject(spawn, executable, projectParent, environment, suffi
   }
 }
 
-function directDirectory(root) {
+function directDirectory(root, ...required) {
   if (!lstatSync(root).isDirectory()) reject('retained project directory is missing or indirect');
+  const names = required.length ? readdirSync(root) : [];
+  if (required.some((name) => !names.includes(name))) reject('retained project entry name differs');
   return root;
 }
 
 function retainedProject(projectRoot) {
   try {
-    directDirectory(projectRoot);
-    const src = directDirectory(join(projectRoot, 'src'));
-    const store = directDirectory(join(projectRoot, '.zryna'));
+    directDirectory(dirname(projectRoot), basename(projectRoot));
+    directDirectory(projectRoot, 'src', '.zryna', 'zryna.package.json', 'zryna.lock.json');
+    const src = directDirectory(join(projectRoot, 'src'), 'main.zry');
+    const store = directDirectory(join(projectRoot, '.zryna'), 'out');
     const out = directDirectory(join(store, 'out'));
     const published = new Set(readdirSync(out));
     const files = [
