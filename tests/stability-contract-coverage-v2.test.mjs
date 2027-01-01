@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { requiredGates } from '../scripts/m6/registry.mjs';
+import { requiredSourceGates, sourceRegistry } from '../scripts/m6/source-registry.mjs';
 import { parseMethodology } from '../scripts/stability-gates/cli-performance-methodology-v4.mjs';
 import { canonical, sha256 } from '../scripts/stability-gates/input.mjs';
 import { checkDeclaredMaterials, validateDeclaredCoverage, parseDeclaredCoverage } from '../scripts/stability-gates/contract-coverage.mjs';
@@ -10,11 +12,11 @@ import { bytes, pristine, rejects, root, row } from './stability-contract-covera
 test('complete-current-scope-index', () => {
   const document = pristine();
   const result = validateDeclaredCoverage(document);
-  assert.equal(result.rows, 25); assert.equal(result.materials, 184);
+  assert.equal(result.rows, 25); assert.equal(result.materials, 186);
   assert.equal(result.closureStatus, 'blocked'); assert.equal(result.proofQualified, false);
   assert(document.rows.every(item => item.evidence_state === 'not-collected-by-this-plan'));
   const material = checkDeclaredMaterials(document, bytes);
-  assert.equal(material.files, 184); assert(material.bytes > 0);
+  assert.equal(material.files, 186); assert(material.bytes > 0);
   assert.equal(material.sourceAuthenticated, false);
   assert.equal(material.proofQualified, false);
   assert.equal(parseDeclaredCoverage(Buffer.from(canonical(document))).rows.length, 25);
@@ -76,7 +78,8 @@ test('changed-authority-or-fixture', () => {
   const document = pristine();
   for (const path of [
     'docs/BETA_DISTRIBUTION.md', 'docs/CLI.md', 'examples/universal/add.zry', 'docs/STABILITY_EVIDENCE_PREPARATION.md',
-    'apps/zryna/tests/m3_public.rs',
+    'apps/zryna/tests/m3_public.rs', 'scripts/m6/registry.mjs',
+    'apps/zryna-language-server/tests/process/diagnostic_coordinates.rs',
     'docs/ARCHITECTURE.md', 'apps/zryna-language-server/tests/process.rs',
   ]) {
     assert.throws(() => checkDeclaredMaterials(document, name => {
@@ -137,4 +140,45 @@ test('extracted-editor-fixtures-retain-byte-bound-coverage', () => {
     rejects(doc => { row(doc, 'editor-extension').fixture_or_proof_inputs = selected.filter(item => item !== path); });
   }
   assert.equal(checkDeclaredMaterials(pristine(), bytes).sourceAuthenticated, false);
+});
+
+test('M6 proof owners cover every reviewed-source project, tooling and setup gate', () => {
+  const document = pristine();
+  const obligations = [
+    ['project-scaffolding-and-roots', 'project'],
+    ['editor-extension', 'setup'],
+  ];
+  for (const [id, gate] of obligations) {
+    const declared = row(document, id);
+    const owner = declared.existing_proof_owners.find(item => item.gate_ids?.includes(gate));
+    assert.deepEqual(owner?.gate_ids, [gate], id);
+    assert.deepEqual(declared.platforms, ['Linux x86-64', 'Windows x64']);
+    const hosts = sourceRegistry.gates.find(item => item.id === gate).platforms;
+    assert.deepEqual(hosts, ['linux', 'windows'], gate);
+    for (const path of ['scripts/m6/registry.mjs', 'scripts/m6/source-registry.mjs']) {
+      assert(declared.fixture_or_proof_inputs.includes(path), path);
+    }
+    const index = declared.existing_proof_owners.indexOf(owner);
+    rejects(doc => { row(doc, id).existing_proof_owners.splice(index, 1); });
+    rejects(doc => { row(doc, id).existing_proof_owners[index].gate_ids = ['hosted']; });
+  }
+  const gates = new Set(document.rows.filter(item => !item.id.startsWith('m4-'))
+    .flatMap(item => item.existing_proof_owners.flatMap(owner => owner.gate_ids ?? [])));
+  assert.deepEqual(gates, new Set(sourceRegistry.gates.map(gate => gate.id)));
+  assert.equal(requiredSourceGates.length, 23);
+  assert.deepEqual(requiredSourceGates, requiredGates);
+});
+
+test('LSP coverage binds the Unicode diagnostic projection fixture to its process target', () => {
+  const declared = row(pristine(), 'lsp-diagnostics-definition');
+  const path = 'apps/zryna-language-server/tests/process/diagnostic_coordinates.rs';
+  const name = 'stdio_diagnostics_preserve_bytes_and_project_negotiated_coordinates';
+  assert(declared.fixture_or_proof_inputs.includes(path));
+  assert(declared.existing_proof_owners[0].exact_names.includes(`diagnostic_coordinates::${name}`));
+  assert(bytes(path).includes(Buffer.from(`fn ${name}(`)));
+  assert(bytes('apps/zryna-language-server/tests/process.rs').includes(Buffer.from('mod diagnostic_coordinates;')));
+  rejects(doc => {
+    row(doc, declared.id).fixture_or_proof_inputs = declared.fixture_or_proof_inputs.filter(p => p !== path);
+  });
+  rejects(doc => { row(doc, declared.id).existing_proof_owners[0].exact_names.pop(); });
 });
