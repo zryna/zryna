@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import './beta-pilot-intake.test.mjs';
 
 const read = name => readFileSync(new URL(`../docs/${name}.md`, import.meta.url), 'utf8');
 const normalized = text => text.replace(/\s+/g, ' ');

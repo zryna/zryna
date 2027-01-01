@@ -53,14 +53,7 @@ function validRow(row, value) {
   }
 }
 
-function examine(report, review, hosts) {
-  if (!keys(report, ['format', 'host', 'participant', 'target', 'source', 'archive', 'setup', 'rows']) ||
-      report.format !== 'zryna.beta-pilot-report.v1' || !opaque(report.host) || !opaque(report.participant) ||
-      !pair(report.source, value => value === null || digest(value, 40)) ||
-      ![report.archive, report.setup].every(value => pair(value, hash => hash === null || digest(hash, 64))) ||
-      !keys(report.rows, workflows) || !workflows.every(name => validRow(report.rows[name], expected[name]))) {
-    return { status: 'invalid-report' };
-  }
+function matchCandidate(report, review, hosts) {
   if (report.participant === review.reviewer) return { status: 'self-report' };
   const host = hosts.get(report.host);
   if (!host || report.participant !== host.participant || report.target !== host.target) {
@@ -68,6 +61,22 @@ function examine(report, review, hosts) {
   }
   const [archive, setup] = review.targets[host.target];
   if (report.archive[0] !== archive || report.setup[0] !== setup) return { status: 'other-candidate' };
+  return { host, archive, setup };
+}
+
+function examine(report, review, hosts) {
+  if (!keys(report, ['format', 'host', 'participant', 'target', 'source', 'archive', 'setup', 'rows']) ||
+      report.format !== 'zryna.beta-pilot-report.v1' || !opaque(report.host) || !opaque(report.participant) ||
+      !pair(report.source, value => value === null || digest(value, 40)) ||
+      ![report.archive, report.setup].every(value => pair(value, hash => hash === null || digest(hash, 64)))) {
+    return { status: 'invalid-report' };
+  }
+  const { host, archive, setup, status: mismatch } = matchCandidate(report, review, hosts);
+  // Keep malformed rows invalid while counting reports matched to this host and candidate.
+  if (!keys(report.rows, workflows) || !workflows.every(name => validRow(report.rows[name], expected[name]))) {
+    return { host, status: 'invalid-report' };
+  }
+  if (!host) return { status: mismatch };
   const handoff = report.archive[1] === archive && report.setup[1] === setup &&
     report.source.every((value, index) => value === review.source[index]);
   const install = report.rows.install.status;
