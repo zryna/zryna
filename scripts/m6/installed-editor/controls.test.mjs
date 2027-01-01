@@ -1,3 +1,5 @@
+import './pilot-evidence-cases.mjs';
+import './pilot-exercise-cases.mjs';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, realpath, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

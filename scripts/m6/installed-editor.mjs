@@ -9,6 +9,7 @@ import { capture, readBytes, generatedOutputPath } from './installed-editor/file
 import { bindInstaller, validateInstallerIdentity } from './installed-editor/installer-metadata.mjs';
 import { awaitLinuxUserns } from './installed-editor/linux-userns.mjs';
 import { EDITOR_ARCHIVES } from './installed-editor/pins.mjs';
+import { observePilot } from './installed-editor/pilot-evidence.mjs';
 import { command, startEditor } from './installed-editor/process.mjs';
 import { descriptor, inventory, installedDirectory, ordinaryRoot, prepareSetup,
   verifyEditor, verifyEditorArchive, verifyInstalled } from './installed-editor/materials.mjs';
@@ -102,6 +103,7 @@ async function run(values) {
     await mkdir(workspace);
     await writeFile(join(userData, 'User/settings.json'), `${JSON.stringify({
       'security.workspace.trust.startupPrompt': 'always',
+      'files.autoSave': 'off',
       'zryna.installationPath': setup.setup, 'zryna.installationDigest': setup.digest,
       '[zryna]': { 'editor.defaultFormatter': 'zryna.zryna' },
     }, null, 2)}\n`, { flag: 'wx' });
@@ -125,6 +127,7 @@ async function run(values) {
     await writeFile(join(output, 'installed-inventory.json'),
       `${JSON.stringify(installedInventory, null, 2)}\n`, { flag: 'wx' });
     const config = { setup: setup.setup, digest: setup.digest, installedExtension,
+      pilotPath: join(stage, 'pilot-host.json'), pilotEnd: Date.now() + 315000,
       payload: setup.payload, installer, workspace, initialPath: join(output, 'initial-untrusted.json'),
       resultPath: join(output, 'host-result.json'), failurePath: join(output, 'host-failure.json') };
     const configPath = join(stage, 'host-config.json');
@@ -157,6 +160,8 @@ async function run(values) {
         join(output, 'generated', `${index}.${artifact.target === 'javascript' ? 'mjs' : 'wasm'}`),
         { bytes: artifact.bytes, sha256: artifact.sha256 }, deadline)).captured;
     }
+    await observePilot({ pilotPath: config.pilotPath, failed, source: { commit: head, tree },
+      setup, workspace, userData, output, deadline: deadline - 15000 });
     assert.deepEqual(await inventory(installedExtension), installedInventory);
     result = { format: 'zryna.m6-installed-editor.v1', source: { commit: head, tree },
       editor: { version: editor.version, binary: editor.descriptor, productCommit: editor.productCommit,
