@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { sha256 } from '../scripts/distribution-release/canonical.mjs';
 import { acceptPublishedUpgrade } from '../scripts/distribution-release/run-published-upgrade-acceptance.mjs';
@@ -64,6 +66,7 @@ function fixture(t, previousVersion = '0.2.1') {
 
 function mockSpawn(executable, args, options) {
   const operation = args[0];
+  const target = args.includes('--target') ? args[args.indexOf('--target') + 1] : undefined;
   const version = readFileSync(join(executable, '..', '..', 'VERSION'), 'utf8').trim();
   const project = join(options.cwd, 'hello');
   assert.equal(existsSync(join(project, 'user-notes.txt')), false,
@@ -74,46 +77,124 @@ function mockSpawn(executable, args, options) {
     writeFileSync(join(project, 'zryna.lock.json'), '{}\n');
     writeFileSync(join(project, 'src', 'main.zry'),
       'export function main(): i32 { return 42; }\n');
-  } else if (operation === 'build') {
-    const name = args[args.indexOf('--name') + 1];
-    const bundle = join(project, '.zryna', 'out', `${name}.build`);
-    mkdirSync(bundle, { recursive: true });
-    writeFileSync(join(bundle, 'zryna-manifest-v1.json'), '{}\n');
+  } else if (operation === 'build' || operation === 'run') {
+    const stem = args[args.indexOf('--name') + 1];
+    const bundle = join(project, '.zryna', 'out', `${stem}.${operation}`);
+    const javascript = target === 'javascript';
+    const filename = `${stem}.${javascript ? 'mjs' : 'wasm'}`;
+    const payload = javascript ? Buffer.from('export function main() { return 42; }\n')
+      : Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+    const run = operation === 'run';
+    const manifest = {
+      version: 1, profile: 'zryna-m1-cli-v1', command: operation, entrypoint: 'src/main.zry',
+      source_sha256: sha256(readFileSync(join(project, 'src', 'main.zry'))), stem, targets: [target],
+      artifacts: [{
+        target, kind: javascript ? 'ecmascript-module' : 'core-webassembly-module',
+        path: `${target}/${filename}`, bytes: payload.length, sha256: sha256(payload),
+      }],
+      invocation: run ? { export: 'main', arguments: [] } : null,
+      results: run ? [{ target, outcome: { kind: 'returned', type: 'i32', value: 42 } }] : [],
+      diagnostics: [],
+    };
+    mkdirSync(join(bundle, target), { recursive: true });
+    writeFileSync(join(bundle, target, filename), payload, { flag: 'wx' });
+    writeFileSync(join(bundle, 'zryna-manifest-v1.json'), `${JSON.stringify(manifest, null, 2)}\n`,
+      { flag: 'wx' });
   }
-  const target = args.includes('--target') ? args[args.indexOf('--target') + 1] : undefined;
   const stdout = operation === '--version' ? `zryna ${version}\n`
     : operation === 'run' ? `${target}: i32 42\n` : '';
   return { status: 0, signal: null, stdout: Buffer.from(stdout), stderr: Buffer.alloc(0) };
 }
 
-for (const previousVersion of ['0.2.1', '0.2.2']) {
-test(`proves an exact immutable v${previousVersion} to v0.2.3 upgrade and owned removal`, async (t) => {
-  const f = fixture(t, previousVersion);
+function acceptFixture(f, previousVersion, spawn = mockSpawn) {
   const envelopes = new Map([
     [f.previous.directory, f.previous.envelope], [f.current.directory, f.current.envelope],
   ]);
   const files = new Map([[previousVersion, f.previous.files], ['0.2.3', f.current.files]]);
-  const receipt = await acceptPublishedUpgrade({
+  return acceptPublishedUpgrade({
     currentDirectory: f.current.directory, currentStatePath: f.current.statePath,
     outputRoot: f.outputRoot, previousDirectory: f.previous.directory,
     previousStatePath: f.previous.statePath, workRoot: f.workRoot, target: TARGET,
     previousVersion,
-    requireCleanHostImpl: (target) => assert.equal(target, TARGET), spawn: mockSpawn,
+    requireCleanHostImpl: (target) => assert.equal(target, TARGET), spawn,
     verifySignedReleaseImpl: async ({ directory }) => envelopes.get(directory),
     verifyArchiveImpl: async (archive, descriptor) => ({
       archiveSha256: sha256(archive), files: files.get(descriptor.version),
     }),
   });
-  assert.deepEqual(receipt.transition,
-    { current: previousVersion, candidate: '0.2.3', operation: 'upgrade' });
-  assert.equal(receipt.previous.sourceCommit, f.previous.envelope.source.commit);
-  assert.equal(receipt.current.sourceCommit, 'c'.repeat(40));
-  assert.equal(receipt.checks.downgradeRejectedBeforeMutation, true);
-  assert.equal(receipt.checks.projectFilesRetained, true);
-  assert.equal(receipt.checks.unrelatedFilesRetained, true);
-  assert.deepEqual(JSON.parse(readFileSync(
-    join(f.outputRoot, 'published-upgrade-acceptance.json'), 'utf8')), receipt);
-});
+}
+
+function replaceByte(path) {
+  const bytes = readFileSync(path);
+  bytes[0] ^= 1;
+  writeFileSync(path, bytes);
+}
+
+function changeCase(path) {
+  renameSync(path, `${path}.tmp`);
+  renameSync(`${path}.tmp`, join(dirname(path), basename(path).toUpperCase()));
+}
+
+const JAVASCRIPT_BUILD = 'javascript-before-build.build/javascript/javascript-before-build.mjs';
+const WEBASSEMBLY_BUILD = 'webassembly-before-build.build/webassembly/webassembly-before-build.wasm';
+const WEBASSEMBLY_RUN = 'webassembly-before-run.run/webassembly/webassembly-before-run.wasm';
+const JAVASCRIPT_RUN_MANIFEST = 'javascript-before-run.run/zryna-manifest-v1.json';
+const RETAINED_CHANGES = [
+  ['same-length JavaScript BUILD payload change', JAVASCRIPT_BUILD, replaceByte],
+  ['same-length WebAssembly RUN payload change', WEBASSEMBLY_RUN, replaceByte],
+  ['renamed JavaScript RUN bundle', 'javascript-before-run.run', changeCase],
+  ['missing WebAssembly BUILD payload', WEBASSEMBLY_BUILD, unlinkSync],
+  ['unexpected file in a retained RUN bundle', 'javascript-before-run.run/extra.txt',
+    (path) => writeFileSync(path, 'unexpected\n', { flag: 'wx' })],
+  ['directory in place of a retained payload', WEBASSEMBLY_RUN, (path) => {
+    unlinkSync(path);
+    mkdirSync(path);
+  }],
+  ['changed JavaScript RUN manifest', JAVASCRIPT_RUN_MANIFEST, (path) => {
+    const manifest = JSON.parse(readFileSync(path, 'utf8'));
+    manifest.results[0].outcome.value = 43;
+    writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+  }],
+];
+
+for (const previousVersion of ['0.2.1', '0.2.2']) {
+  test(`proves an exact immutable v${previousVersion} to v0.2.3 upgrade and owned removal`, async (t) => {
+    const f = fixture(t, previousVersion);
+    const receipt = await acceptFixture(f, previousVersion);
+    assert.deepEqual(receipt.transition,
+      { current: previousVersion, candidate: '0.2.3', operation: 'upgrade' });
+    assert.equal(receipt.previous.sourceCommit, f.previous.envelope.source.commit);
+    assert.equal(receipt.current.sourceCommit, 'c'.repeat(40));
+    assert.equal(receipt.checks.downgradeRejectedBeforeMutation, true);
+    assert.equal(receipt.checks.projectFilesRetained, true);
+    assert.equal(receipt.checks.unrelatedFilesRetained, true);
+    assert.deepEqual(JSON.parse(readFileSync(
+      join(f.outputRoot, 'published-upgrade-acceptance.json'), 'utf8')), receipt);
+  });
+
+  const cases = [
+    ...RETAINED_CHANGES.map(([label, path, change]) => [label, `.zryna/out/${path}`, change]),
+    ...['.', 'src', 'src/main.zry', 'zryna.package.json', 'zryna.lock.json', '.zryna', '.zryna/out']
+      .map((path) => [`case change to ${path === '.' ? 'hello' : path}`, path, changeCase]),
+    ['changed project lock', 'zryna.lock.json', (path) => writeFileSync(path, '{"changed":true}\n')],
+  ];
+  for (const [label, path, change] of cases) {
+    test(`v${previousVersion} upgrade rejects ${label} without saving a receipt`, async (t) => {
+      const f = fixture(t, previousVersion);
+      let changed = false;
+      const spawn = (executable, args, options) => {
+        const result = mockSpawn(executable, args, options);
+        if (args[0] === 'run' && args.includes('webassembly-after-run')) {
+          change(join(options.cwd, 'hello', path));
+          changed = true;
+        }
+        return result;
+      };
+      await assert.rejects(() => acceptFixture(f, previousVersion, spawn), /R423-PUBLISHED-UPGRADE:.*retained project/u);
+      assert.equal(changed, true);
+      assert.equal(existsSync(join(f.outputRoot, 'published-upgrade-acceptance.json')), false);
+    });
+  }
 }
 
 test('rejects a relabeled previous release before archive execution', async (t) => {
