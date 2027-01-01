@@ -249,6 +249,20 @@ test('CLI reference covers public commands and links to scoped evidence', async 
   }
 });
 
+test('CLI reference distinguishes installed project profiles from checkout project options', async () => {
+  const cli = await readFile(path.join(compilerWorkspaceRoot, 'docs/CLI.md'), 'utf8');
+  const installed = cli.split('### Installed build and run\n')[1]?.split('```')[1] ?? '';
+  const commands = installed.split('\n').filter(line => /^zryna (build|run)\s/.test(line));
+  assert.deepEqual(commands.map(line => line.split(' ')[1]), ['build', 'run']);
+  for (const line of commands) {
+    assert(line.includes('--target <javascript|webassembly|native|all>'), line);
+    assert(line.includes('[--project-root <PATH>]'), line);
+    assert(line.includes('[--profile <control-flow-v1|data-ownership-v1>]'), line);
+    assert.doesNotMatch(line, /--root\b/);
+  }
+  assert.match(commands[1], /--export <NAME>.*\[--arg=<i32\|bool>:<VALUE> \.\.\.\]/);
+});
+
 async function bundleFiles(root, relative = '', result = new Map()) {
   const entries = await readdir(path.join(root, relative), { withFileTypes: true });
   entries.sort((left, right) => left.name.localeCompare(right.name, 'en'));
