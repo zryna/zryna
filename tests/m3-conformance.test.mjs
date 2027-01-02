@@ -1,12 +1,13 @@
 import { withoutDriverTransfer } from './ci-driver-transfer-cases.mjs';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { parseDocument } from 'yaml';
 import { validateM3Registry, loadAndValidateM3Conformance, workspaceRoot } from '../scripts/check-m3-conformance.mjs';
-import { QUICK, FULL, validateCommands, runCommand } from '../scripts/lib/m3-gates.mjs';
+import { QUICK, FULL, validateCommands, runCommand, canPairM3Commands, m3ScratchRootsSafe, splitM3Commands, runM3Pair } from '../scripts/lib/m3-gates.mjs';
 
 const bytes = readFileSync(resolve(workspaceRoot, 'tests/m3-conformance-v1.json'));
 const workflow = parseDocument(readFileSync(resolve(workspaceRoot, '.github/workflows/ci.yml'), 'utf8'));
@@ -119,4 +120,150 @@ test('Linux/Windows aggregate retains M0-M2 and rejects bypasses', () => {
     w => { w.jobs['m3-platform'].steps.at(-1)['continue-on-error'] = true; },
     w => w.jobs.m0.needs.pop(), w => w.jobs.m2.needs.pop(),
   ]) { const changed = structuredClone(workflowAtBoundary); mutate(changed); assert.throws(() => validateWorkflow(changed)); }
+});
+
+const pairIds = ['candidate-fixed-oracles', 'public-profile-corpus'];
+const success = id => ({
+  status: 0, signal: null, error: null,
+  stdout: id + '\ntest result: ok. 1 passed; 0 failed;\n', stderr: id + ' diagnostic\n',
+});
+
+function capturePair(t) {
+  const out = [], err = [];
+  const log = t.mock.method(console, 'log', line => { out.push(line + '\n'); });
+  function capture(stream, messages) {
+    const write = stream.write.bind(stream);
+    return t.mock.method(stream, 'write', (chunk, ...args) => {
+      // Let the test runner forward its binary events to the parent.
+      if (typeof chunk !== 'string') return write(chunk, ...args);
+      messages.push(chunk);
+      return true;
+    });
+  }
+  const stdout = capture(process.stdout, out);
+  const stderr = capture(process.stderr, err);
+  return { out, err, restore() { stderr.mock.restore(); stdout.mock.restore(); log.mock.restore(); } };
+}
+
+test('M3 overlap requires a measured host configuration and respects serial limits', () => {
+  for (const host of ['linux', 'win32']) {
+    const available = 8 * 1024 ** 3;
+    assert(canPairM3Commands(host, 'x64', 16, '2', available));
+    for (const bytes of [undefined, NaN, Infinity, 0, available - 1]) {
+      assert(!canPairM3Commands(host, 'x64', 16, '2', bytes));
+    }
+    for (const count of [undefined, NaN, 0, 1, 4, 7]) assert(!canPairM3Commands(host, 'x64', count, '2', available));
+    for (const value of [undefined, '', '0', '1', '02', '2s', '3', '8']) {
+      assert(!canPairM3Commands(host, 'x64', 16, value, available));
+    }
+    assert(!canPairM3Commands(host, 'arm64', 16, '2', available));
+  }
+  assert(!canPairM3Commands('darwin', 'x64', 16, '2', 8 * 1024 ** 3));
+});
+
+test('M3 requires known scratch directories outside the checkout for both commands', () => {
+  const outside = resolve(workspaceRoot, '..');
+  const windows = { TMP: outside, TEMP: outside };
+  assert(m3ScratchRootsSafe('win32', windows));
+  assert(m3ScratchRootsSafe('linux', { TMPDIR: outside }));
+  assert(!m3ScratchRootsSafe('win32', {}));
+  for (const invalid of [undefined, '', 'relative', workspaceRoot, resolve(workspaceRoot, 'scripts')]) {
+    assert(!m3ScratchRootsSafe('win32', { ...windows, TMP: invalid }));
+    assert(!m3ScratchRootsSafe('win32', { ...windows, TEMP: invalid }));
+    if (invalid !== undefined) {
+      assert(!m3ScratchRootsSafe('win32', { ...windows, SystemTemp: invalid }));
+      assert(!m3ScratchRootsSafe('linux', { TMPDIR: invalid }));
+    }
+  }
+});
+
+test('M3 keeps every command before and after the pair exactly once', () => {
+  const extra = { id: 'additional-quick-check' };
+  for (const list of [QUICK, FULL, [...QUICK, extra], [extra, ...FULL]]) {
+    const [before, after] = splitM3Commands(list);
+    assert.deepEqual([...before.map(entry => entry.id), ...pairIds, ...after.map(entry => entry.id)],
+      list.map(entry => entry.id));
+  }
+  assert.throws(() => splitM3Commands([QUICK[2], extra, QUICK[3]]), /adjacent/);
+  assert.throws(() => splitM3Commands([QUICK[3]]), /adjacent/);
+});
+
+test('M3 drains both workers before replaying each stream in registry order', async t => {
+  const children = new Map();
+  const capture = capturePair(t);
+  try {
+    const pending = runM3Pair(id => {
+      const child = new EventEmitter();
+      children.set(id, child);
+      return child;
+    });
+    assert.deepEqual([...children.keys()], pairIds);
+    const [first, second] = children.values();
+    second.emit('message', success(pairIds[1]));
+    second.emit('exit', 0);
+    first.emit('message', success(pairIds[0]));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(capture.out, []);
+    assert.deepEqual(capture.err, []);
+    first.emit('exit', 0);
+    await pending;
+    assert.equal(capture.out.join(''), pairIds.map(id => '[m3] ' + id + '\n' + success(id).stdout).join(''));
+    assert.equal(capture.err.join(''), pairIds.map(id => success(id).stderr).join(''));
+  } finally { capture.restore(); }
+});
+
+test('M3 rejects failed commands and invalid workers on either side after both exits', async t => {
+  const cases = [
+    (child, result) => child.emit('message', { ...result, status: 1 }),
+    (child, result) => child.emit('message', { ...result, signal: 'SIGTERM' }),
+    (child, result) => child.emit('message', { ...result, error: { code: 'ENOBUFS', message: 'limit' } }),
+    (child, result) => child.emit('message', { ...result, error: { code: 'ETIMEDOUT', message: 'deadline' } }),
+    (child, result) => child.emit('message', { ...result, stdout: 'test result: ok. 0 passed; 0 failed;' }),
+    (child, result) => child.emit('message', { ...result, stderr: 7 }),
+    child => child.emit('message', null),
+    child => child.emit('messageerror', new Error('invalid message')),
+    () => {},
+    (child, result) => { child.emit('message', result); child.emit('message', result); },
+    (child, result) => { child.emit('message', result); child.emit('error', new Error('late failure')); },
+    (child, result) => { child.emit('message', result); return 1; },
+  ];
+  const capture = capturePair(t);
+  try {
+    for (const bad of [0, 1]) for (const fail of cases) {
+      const children = [];
+      let settled = false;
+      const pending = runM3Pair(() => {
+        const child = new EventEmitter();
+        children.push(child);
+        return child;
+      }).finally(() => { settled = true; });
+      const rejection = assert.rejects(pending);
+      assert.equal(children.length, 2);
+      const code = fail(children[bad], success(pairIds[bad]));
+      children[bad].emit('exit', code === 1 ? 1 : 0);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(settled, false);
+      children[1 - bad].emit('message', success(pairIds[1 - bad]));
+      children[1 - bad].emit('exit', 0);
+      await rejection;
+    }
+  } finally { capture.restore(); }
+});
+
+test('a failed second M3 launch still waits for the first worker', async t => {
+  const first = new EventEmitter();
+  let settled = false;
+  const capture = capturePair(t);
+  try {
+    const pending = runM3Pair(id => {
+      if (id === pairIds[1]) throw new Error('cannot launch second worker');
+      return first;
+    }).finally(() => { settled = true; });
+    const rejection = assert.rejects(pending);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(settled, false);
+    first.emit('message', success(pairIds[0]));
+    first.emit('exit', 0);
+    await rejection;
+  } finally { capture.restore(); }
 });

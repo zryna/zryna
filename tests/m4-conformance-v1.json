@@ -2209,8 +2209,8 @@
     },
     {
       "path": "scripts/lib/m3-gates.mjs",
-      "bytes": 3638,
-      "sha256": "3742b64cfcfdd6d50f7e6ba0b8b611ad3756addc43012925511b4f85f7c7703d"
+      "bytes": 9573,
+      "sha256": "588916ea18233e37f4136c681ee824f9f72e8d4db9bf1f9579c9ba8e7b09500d"
     },
     {
       "path": "scripts/m4/collect-output.mjs",
@@ -2394,8 +2394,8 @@
     },
     {
       "path": "scripts/run-m3-conformance.mjs",
-      "bytes": 183,
-      "sha256": "00f9f09435c658190ab34b48ca3dba65f4d64406b5248d026c7853b4556f0844"
+      "bytes": 189,
+      "sha256": "ba725fcd8a697eeb3e15a6990280f55130bc120689aa0f3376d5cf463807e726"
     },
     {
       "path": "scripts/run-m4-conformance.mjs",

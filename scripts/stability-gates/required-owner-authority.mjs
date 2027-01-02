@@ -1,3 +1,3 @@
 // Fixed declared inventory; no source/host/receipt authority. Refresh requires independent review.
-export const CATALOGUE_SHA256 = 'a6a2d56fea248e0aa05cd4dacff4cd775cbe569faa54af28db31a5e9d891ee0b';
+export const CATALOGUE_SHA256 = '50752ef3dfdd4602cb23db6c49a697f39f6da4ea594641d5646c4b0bb5ab6995';
 export const CATALOGUE_PATH = 'tests/stability-required-ignored-v2.json';
