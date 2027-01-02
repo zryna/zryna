@@ -118,9 +118,11 @@ The extension does not download tools, run on save, auto-save, or execute arbitr
 1. Create an empty practice folder outside the setup and copy `examples/main.zry` into it.
 2. Open that folder in the isolated profile. Open `main.zry`, run **Format Document**, then save.
    The two functions acquire two-space indentation; running Format Document again makes no edit.
-3. Select **Zryna: Run Saved File**, choose `add`, JavaScript, and arguments `13`, `-4`.
+3. Select **Zryna: Run Saved File**. In **Zryna: Select Run profile**, choose `i32-v1`,
+   then select the `add` export and `javascript`. Enter `13` and `-4`.
    The Zryna Run output should contain `javascript: i32 9`.
-4. Run `double`, WebAssembly, argument `13`; expect `webassembly: i32 26`.
+4. Select **Zryna: Run Saved File** again. Choose `i32-v1`, then `double` and `webassembly`.
+   Enter `13` and expect `webassembly: i32 26`.
    Use **Zryna: Reveal Run Output**. After a JavaScript run, **Zryna: Open Generated JavaScript**
    opens the emitted module. Outputs live in the isolated editor profile's extension storage.
 5. In the formatted `add` function, temporarily replace `x + y` with `x + missing`.
@@ -128,10 +130,11 @@ The extension does not download tools, run on save, auto-save, or execute arbitr
    Run never executes unsaved source.
 6. Copy `examples/control-flow.zry` into the same practice folder. Open it and select
    **Zryna: Select Editor Profile**, then **M2 control flow**. Format the complete file twice.
-   The second request should make no edit. Save the file. Run `accumulate` with JavaScript,
-   then enter `true` and `5`. Expect `javascript: i32 10`. Run again with WebAssembly, enter
-   `false` and `3`, and expect `webassembly: i32 -6`. These runs require explicit profile,
-   target, export and inputs.
+   The second request should make no edit. Save the file. Start **Zryna: Run Saved File**
+   and select `control-flow-v1` in **Zryna: Select Run profile**. The Run profile is a separate
+   choice each time you run the saved file. Select `accumulate` and `javascript`, then enter
+   `true` and `5`. Expect `javascript: i32 10`. Run again with `control-flow-v1`,
+   `accumulate` and `webassembly`. Enter `false` and `3` and expect `webassembly: i32 -6`.
 7. Copy `examples/m3/main.zry` and `examples/m3/math.zry` into a new `m3` directory beneath
    that trusted folder. Open `main.zry`, select **M3 data ownership**, then Format Document.
    The import is read from the saved `math.zry` file; a second format request makes no edit.

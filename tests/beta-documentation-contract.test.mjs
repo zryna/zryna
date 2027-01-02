@@ -77,8 +77,17 @@ function checkPilotBoundary(pilot, setup) {
   assert(normalized(setup).includes('Explicit Run remains limited to scalar and M2'));
   const exercise = setup.split('## Editor exercise')[1]?.split('\n## ')[0] ?? '';
   const step = number => normalized(exercise.split('\n' + number + '. ')[1]?.split(/\n\d+\. /)[0] ?? '');
+  assert.match(step(3), /\*\*Zryna: Select Run profile\*\*.*`i32-v1`.*`add`.*`javascript`/,
+    'choose the scalar Run profile before selecting add');
+  assert.match(step(4), /Run Saved File.*`i32-v1`.*`double`.*`webassembly`/,
+    'choose the scalar Run profile again for double');
   assert.match(step(5), /replace `x \+ y` with `x \+ missing`/);
-  assert.match(step(6), /Format the complete file twice.*Save the file\. Run `accumulate`/);
+  const m2 = step(6);
+  assert.match(m2, /Format the complete file twice.*Save the file\. Start \*\*Zryna: Run Saved File\*\*/);
+  assert.match(m2, /Run Saved File.*`control-flow-v1` in \*\*Zryna: Select Run profile\*\*.*`accumulate`.*`javascript`/,
+    'choose the M2 Run profile separately from the editor profile');
+  assert.match(m2, /Run again with `control-flow-v1`.*`accumulate`.*`webassembly`/,
+    'choose the M2 Run profile again for WebAssembly');
 }
 
 function checkPilotReport(report) {
@@ -235,9 +244,14 @@ test('beta documentation regression rejects stale releases and broadened evidenc
   }
   for (const [before, after] of [
     ['replace `x + y` with `x + missing`', 'replace `x+y` with `x+missing`'],
-    ['Save the file. Run `accumulate`', 'Run `accumulate`'],
+    ['Save the file. Start', 'Start'],
+    ['**Zryna: Select Run profile**, choose `i32-v1`', '**Zryna: Select Run profile**, choose `control-flow-v1`'],
+    ['Choose `i32-v1`, then `double`', 'Choose `double`'],
+    ['select `control-flow-v1` in **Zryna: Select Run profile**',
+      'select `i32-v1` in **Zryna: Select Run profile**'],
+    ['Run again with `control-flow-v1`', 'Run again with the editor profile'],
   ]) {
-    assert(setup.includes(before));
+    assert(setup.includes(before), before);
     assert.throws(() => checkPilotBoundary(pilot, setup.replace(before, after)));
   }
 });
