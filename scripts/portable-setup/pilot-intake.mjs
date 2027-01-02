@@ -36,7 +36,16 @@ function roster(review) {
   return hosts;
 }
 
-function validRow(row, value) {
+function validExit(exit, target) {
+  if (exit === null) return true;
+  if (!Number.isSafeInteger(exit)) return false;
+  // Windows tools report the same 32 bits as either a signed or an unsigned value.
+  return target === 'x86_64-pc-windows-msvc'
+    ? exit >= -2147483648 && exit <= 4294967295
+    : exit >= 0 && exit <= 255;
+}
+
+function validRow(row, value, target) {
   switch (row?.status) {
     case 'pass':
       return keys(row, ['status', 'value']) && row.value === value;
@@ -46,7 +55,7 @@ function validRow(row, value) {
     case 'blocked':
       return keys(row, ['status', 'code', 'exit', 'issue']) &&
         (row.code === null || (typeof row.code === 'string' && /^ZRYNA-[A-Z][0-9]{4}$/u.test(row.code))) &&
-        (row.exit === null || (Number.isSafeInteger(row.exit) && row.exit >= 0 && row.exit <= 255)) &&
+        validExit(row.exit, target) &&
         (row.issue === null || (Number.isSafeInteger(row.issue) && row.issue > 0));
     default:
       return false;
@@ -60,7 +69,11 @@ function matchCandidate(report, review, hosts) {
     return { status: 'unmatched-enrollment' };
   }
   const [archive, setup] = review.targets[host.target];
-  if (report.archive[0] !== archive || report.setup[0] !== setup) return { status: 'other-candidate' };
+  if ((report.archive[0] !== null && report.archive[0] !== archive) ||
+      (report.setup[0] !== null && report.setup[0] !== setup)) return { status: 'other-candidate' };
+  const missingExpected = ['archive', 'setup'].filter(key => report[key][0] === null);
+  // Only a complete expected pair identifies a candidate for duplicate accounting.
+  if (missingExpected.length) return { missingExpected };
   return { host, archive, setup };
 }
 
@@ -71,13 +84,14 @@ function examine(report, review, hosts) {
       ![report.archive, report.setup].every(value => pair(value, hash => hash === null || digest(hash, 64)))) {
     return { status: 'invalid-report' };
   }
-  const { host, archive, setup, status: mismatch } = matchCandidate(report, review, hosts);
+  const { host, archive, setup, missingExpected, status: mismatch } = matchCandidate(report, review, hosts);
   // Keep malformed rows invalid while counting reports matched to this host and candidate.
-  if (!keys(report.rows, workflows) || !workflows.every(name => validRow(report.rows[name], expected[name]))) {
+  if (!keys(report.rows, workflows) ||
+      !workflows.every(name => validRow(report.rows[name], expected[name], report.target))) {
     return { host, status: 'invalid-report' };
   }
-  if (!host) return { status: mismatch };
-  const handoff = report.archive[1] === archive && report.setup[1] === setup &&
+  if (mismatch) return { status: mismatch };
+  const handoff = !missingExpected && report.archive[1] === archive && report.setup[1] === setup &&
     report.source.every((value, index) => value === review.source[index]);
   const install = report.rows.install.status;
   const laterRun = workflows.slice(1).some(name => ['pass', 'fail'].includes(report.rows[name].status));
@@ -87,6 +101,9 @@ function examine(report, review, hosts) {
   if (install !== 'pass' && laterRun) return { host, status: 'workflow-before-install' };
   const followUp = workflows.filter(name => report.rows[name].status !== 'pass')
     .map(name => ({ name, ...report.rows[name] }));
+  if (missingExpected) {
+    return { result: { status: 'handoff-blocked', target: report.target, missingExpected, followUp } };
+  }
   const status = !handoff ? 'handoff-blocked' : followUp.length ? 'follow-up-needed' : 'fixed-workflows-reported';
   return { host, result: { status, target: host.target, clean: host.clean, followUp } };
 }
@@ -101,7 +118,7 @@ export function inspectPilot(review, reports) {
   }
   const results = checked.map(({ host, result, status }, index) => ({
     report: index + 1,
-    ...(result && tally.get(host.id) > 1 ? { status: 'duplicate-host' } : result ?? { status }),
+    ...(result && host && tally.get(host.id) > 1 ? { status: 'duplicate-host' } : result ?? { status }),
   }));
   const missingClean = targets.filter(target => !results.some(row =>
     row.target === target && row.clean && row.status === 'fixed-workflows-reported'));
