@@ -3,7 +3,7 @@
 
 use super::super::{execute_with_fault, observation::Fault};
 use super::*;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::OnceLock};
 use zryna_frontend::{
     VerifiedFrontendProviderV4, WorkerError, native_lexer, native_parser, syntax_v4,
 };
@@ -100,6 +100,16 @@ fn observe(
     (observations, bytes)
 }
 
+// The caller holds the route guard until both workers have joined. Keep a slot
+// per case so a repeat cannot make up for a missing observation.
+fn count_observations<T: Sync>(cases: &[T], observe_case: impl Fn(&T) -> usize + Sync) -> usize {
+    let results = cases.iter().map(|case| (case, OnceLock::new())).collect::<Vec<_>>();
+    fixed_cases::for_each(&results, |(case, result)| {
+        assert!(result.set(observe_case(case)).is_ok(), "one comparison per fault case");
+    });
+    results.into_iter().map(|(_, result)| result.into_inner().expect("missing fault case")).sum()
+}
+
 #[test]
 fn all_26_logical_faults_match_native_and_bootstrap_typed_cleanup_and_complete_bundles() {
     let _guard = route_guard();
@@ -112,29 +122,12 @@ fn all_26_logical_faults_match_native_and_bootstrap_typed_cleanup_and_complete_b
         // Windows native RUN has its separate N4002 rejection authority.
         &[TargetSelection::JavaScript, TargetSelection::WebAssembly]
     };
-    // Keep small runners and RUST_TEST_THREADS=1 serial within this test.
-    let serial = std::env::var("RUST_TEST_THREADS").is_ok_and(|value| value.parse() == Ok(1usize));
-    let spare_cores = std::thread::available_parallelism().is_ok_and(|cores| cores.get() >= 4);
-    let batch_size = if !serial && spare_cores { 2 } else { 1 };
     let mut identities = std::collections::BTreeSet::new();
-    let mut observations = 0;
-    for batch in cases.chunks(batch_size) {
-        for case in batch {
-            assert!(identities.insert(case["id"].as_str().expect("unique original fault id")));
-        }
-        let registry = &registry;
-        // A scope drains both cases even during unwinding, before the route guard can unlock.
-        observations += std::thread::scope(|scope| {
-            let second = batch
-                .get(1)
-                .map(|case| scope.spawn(move || observe_logical_case(registry, case, targets)));
-            let first = observe_logical_case(registry, &batch[0], targets);
-            first
-                + second.map_or(0, |worker| {
-                    worker.join().unwrap_or_else(|failure| std::panic::resume_unwind(failure))
-                })
-        });
+    for case in cases {
+        assert!(identities.insert(case["id"].as_str().expect("unique original fault id")));
     }
+    let observations =
+        count_observations(cases, |case| observe_logical_case(&registry, case, targets));
     let targets = targets.len();
     assert_eq!(observations, 26 * targets * 2, "complete source, target and provider product");
     eprintln!(
@@ -182,8 +175,7 @@ fn all_12_physical_allocation_faults_match_native_and_bootstrap_cleanup_without_
         ("owned-vec", 10, "owned-vec-fault-2-6"),
     ];
     assert_eq!(cases.len(), 12, "unchanged physical allocation ordinal inventory");
-    let mut observations = 0;
-    for (fixture, ordinal, id) in cases {
+    let observations = count_observations(&cases, |&(fixture, ordinal, id)| {
         let oracle = registry["faults"]
             .as_array()
             .expect("original logical source cleanup oracle inventory")
@@ -198,8 +190,8 @@ fn all_12_physical_allocation_faults_match_native_and_bootstrap_cleanup_without_
         let bootstrap = observe(&request, false, fault, oracle, true);
         assert_eq!(native, bootstrap, "{fixture} allocation{ordinal}: original physical cleanup");
         // The original native finalizer rejects a live allocation before publishing its frame.
-        observations += 2;
-    }
+        2
+    });
     assert_eq!(observations, 24, "two real executions for each physical allocation fault");
     eprintln!("native_fault_parity physical_cases=12 targets=1 providers=2 observations=24");
 }
