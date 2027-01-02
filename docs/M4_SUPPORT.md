@@ -1,7 +1,7 @@
 # Fixed public M4 support contract
 
 This page and `zryna support --json` project one checked registry. The registry SHA-256 is
-`5196c694a114e88abfd4785a9643d0f8028b5ac039cb50ff66e95de4f6d7148b`. The matrix defines six bounded modes on the two
+`e30203fa4c8a1855ba540e85fb1ba216a0cacbbed0131493762d5813be682aee`. The matrix defines six bounded modes on the two
 exact hosted contracts below. It is a static contract, not authenticated execution or publication.
 Proof mappings and source limits are requirements; their presence does not show that tests ran.
 The complete canonical JSON below is the authority for every row, identity, limit and exclusion.
@@ -74,7 +74,7 @@ zryna.m4.support.v1:begin
 {
   "schema": "zryna.m4.support.v1",
   "authority": "static-contract",
-  "registrySha256": "5196c694a114e88abfd4785a9643d0f8028b5ac039cb50ff66e95de4f6d7148b",
+  "registrySha256": "e30203fa4c8a1855ba540e85fb1ba216a0cacbbed0131493762d5813be682aee",
   "authenticatedEvidence": "not-evaluated",
   "toolchains": {
     "rust": "1.97.1",
@@ -5242,8 +5242,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "scripts/lib/m3-gates.mjs",
-      "bytes": 3638,
-      "sha256": "3742b64cfcfdd6d50f7e6ba0b8b611ad3756addc43012925511b4f85f7c7703d"
+      "bytes": 9573,
+      "sha256": "588916ea18233e37f4136c681ee824f9f72e8d4db9bf1f9579c9ba8e7b09500d"
     },
     {
       "path": "scripts/m4/collect-output.mjs",
@@ -5427,8 +5427,8 @@ zryna.m4.support.v1:begin
     },
     {
       "path": "scripts/run-m3-conformance.mjs",
-      "bytes": 183,
-      "sha256": "00f9f09435c658190ab34b48ca3dba65f4d64406b5248d026c7853b4556f0844"
+      "bytes": 189,
+      "sha256": "ba725fcd8a697eeb3e15a6990280f55130bc120689aa0f3376d5cf463807e726"
     },
     {
       "path": "scripts/run-m4-conformance.mjs",

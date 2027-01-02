@@ -14,7 +14,7 @@ import { verifyLifecycleHandoff } from './lifecycle-owner-handoff.mjs';
 import { verifyLifecyclePhases } from './lifecycle-owner-phases.mjs';
 
 const reader = fileURLToPath(new URL('../../', import.meta.url));
-const SELECTION = '410cf519273ce094d86bef1a62abfe2e393b0961a9367673734c10ea4840872d';
+const SELECTION = '6ad376d74f5b6f195ea27ab73f2e4e57e935b6c0d10d59ca3d6e341ce42f0ae8';
 const HOST = 'linux-x86_64';
 
 export function reviewedLifecycleRow(material) {
