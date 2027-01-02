@@ -101,13 +101,26 @@ with private files serialized as `JSON.stringify(value, null, 2) + "\n"`.
   private 32-digit lowercase hex IDs and set `clean` from reviewed host evidence.
 - Report format `zryna.beta-pilot-report.v1` carries `host`, `participant`,
   `target`, observed `source: [commit, tree]`, digest pairs `archive` and `setup`
-  in expected/observed order, and `rows`. Use null for unavailable observed values.
+  in expected/observed order, and `rows`. Use null for unavailable values. If a
+  participant never received an expected digest, leave that field null even if
+  the reviewer has the digest. Mark installation `blocked` and leave unattempted
+  exercises `not run`. For an enrolled host with no conflicting expected digest,
+  intake retains the finding as `handoff-blocked` and lists the missing fields
+  in `missingExpected`. This report cannot establish coverage or count as a
+  duplicate of a report for an identified candidate.
 - Row keys in table order are `install`, `cliJs`, `cliWasm`, `scalarJs`,
   `scalarWasm`, `m2Js`, `m2Wasm`, and `editorChecks`. Use `status` and `value`
   for a pass. Pass values are the compiler version string, the expected scalar,
   or true after the combined editor checks. For `fail` and `blocked`, provide
   `code`, `exit`, and repository issue number as `issue`. Unavailable fields are
-  null. A `not run` row has only `status`.
+  null. A `not run` row has only `status`. Record the process exit value exactly
+  as observed. Linux accepts 0 through 255. Windows accepts signed and unsigned
+  32-bit values. Leave `exit` null when no process ran.
+
+If `zryna new` fails after installation and version verification, keep the
+installation result. Record the project creation failure and its exit value
+under findings. Mark both dependent CLI rows `blocked` and link the same issue
+when available. Neither run command executed, so both CLI exit values are null.
 
 Keep checkout, M3 and recovery observations in the original report. Intake
 checks submitted metadata and reports missing clean-host rows. Review participant
