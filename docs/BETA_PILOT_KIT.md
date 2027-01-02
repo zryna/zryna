@@ -30,25 +30,75 @@ candidate.3 archive and setup digests from the reviewed handoff before using thi
 
 ## Fixed candidate exercise
 
-Use a new, user-owned practice directory outside the installation. In these commands,
-`<compiler>` is the installed `compiler/bin/zryna` (`zryna.exe` on Windows) and
-`<practice-parent>` is an absolute path to an existing directory. Run from the
-parent directory; replace the placeholders with real paths. The `new` destination
-must not exist. Each `--name` must be unused in that project.
+Start with the verified setup. Set the first path in your shell's example to the absolute path
+of the extracted setup directory containing `setup.json`. Each example creates a fresh practice
+directory under your home directory, outside the setup, and creates a new `hello` project there.
 
-```text
-<compiler> --version
-<compiler> new <practice-parent>/hello
-<compiler> run src/main.zry --project-root <practice-parent>/hello --target javascript --export main --name pilot-m1-js
-<compiler> run src/main.zry --project-root <practice-parent>/hello --target webassembly --export main --name pilot-m1-wasm
+### Linux
+
+```sh
+(
+  setup="$HOME/zryna-setup-0.1.0-candidate.3-x86_64-unknown-linux-gnu"
+  compiler="$setup/compiler/bin/zryna"
+  practice_parent=$(mktemp -d "$HOME/Zryna Pilot.XXXXXX") || exit "$?"
+  project="$practice_parent/hello"
+  cd -- "$practice_parent" || exit "$?"
+  printf 'Practice directory: %s\n' "$practice_parent"
+
+  version=$("$compiler" --version) || exit "$?"
+  printf '%s\n' "$version"
+  if [ "$version" != 'zryna 0.2.3' ]; then
+    printf '%s\n' 'Expected zryna 0.2.3. Check the reviewed setup.' >&2
+    exit 1
+  fi
+  "$compiler" new "$project" || exit "$?"
+  "$compiler" run src/main.zry --project-root "$project" --target javascript --export main --name pilot-m1-js || exit "$?"
+  "$compiler" run src/main.zry --project-root "$project" --target webassembly --export main --name pilot-m1-wasm || exit "$?"
+)
+```
+
+### Windows PowerShell
+
+```powershell
+& {
+    $setup = 'C:\Zryna\zryna-setup-0.1.0-candidate.3-x86_64-pc-windows-msvc'
+    $compiler = Join-Path $setup 'compiler\bin\zryna.exe'
+    if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
+        throw "Missing compiler in the verified setup: $compiler"
+    }
+    $practiceParent = Join-Path $HOME ('Zryna Pilot ' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $practiceParent -ErrorAction Stop | Out-Null
+    $project = Join-Path $practiceParent 'hello'
+    Push-Location -LiteralPath $practiceParent -ErrorAction Stop
+    try {
+        "Practice directory: $practiceParent"
+        $version = & $compiler --version
+        if ($LASTEXITCODE -ne 0) { throw "zryna --version failed (exit $LASTEXITCODE)." }
+        if (@($version).Count -ne 1 -or $version -cne 'zryna 0.2.3') {
+            throw "Expected zryna 0.2.3. Got $version."
+        }
+        $version
+        & $compiler new $project
+        if ($LASTEXITCODE -ne 0) { throw "zryna new failed (exit $LASTEXITCODE)." }
+        & $compiler run src/main.zry --project-root $project --target javascript --export main --name pilot-m1-js
+        if ($LASTEXITCODE -ne 0) { throw "JavaScript run failed (exit $LASTEXITCODE)." }
+        & $compiler run src/main.zry --project-root $project --target webassembly --export main --name pilot-m1-wasm
+        if ($LASTEXITCODE -ne 0) { throw "WebAssembly run failed (exit $LASTEXITCODE)." }
+    } finally {
+        Pop-Location
+    }
+}
 ```
 
 Expect `zryna 0.2.3` for this candidate and `javascript: i32 42` and
 `webassembly: i32 42`. The generated `hello/src/main.zry` is the existing M1 example.
-Outputs are create-only under `hello/.zryna/out`; use fresh names on retries.
-Record both observed results and any diagnostic, rather than treating a missing run
-as a pass. For Linux native execution, the documented GNU toolchain and Linux x86-64
-host are required; this fixed portable exercise does not require native.
+Outputs are create-only under `hello/.zryna/out`. Use a fresh `--name` to retry an individual
+run in the same project.
+
+If a command fails, record the affected row, any diagnostic code, and the compiler's exit
+status. Record actual results and mark any skipped run as `not run`. For Linux native execution,
+the documented GNU toolchain and Linux x86-64 host are required. This fixed exercise uses
+JavaScript and WebAssembly.
 
 For the editor, follow the exact [editor exercise](PORTABLE_SETUP.md#editor-exercise):
 default scalar `add(13, -4)` on JavaScript yields `i32 9`, and explicit **M2 control

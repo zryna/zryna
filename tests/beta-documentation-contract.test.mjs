@@ -60,6 +60,37 @@ function checkRetainedInstallation(installation) {
   assert.match(scope, /a separate project copy already known to work with the previous compiler/);
 }
 
+function checkPilotCommands(pilot) {
+  const fixed = pilot.split('\n## Fixed candidate exercise\n')[1]?.split('\n## ')[0] ?? '';
+  const examples = [...fixed.matchAll(/^\x60{3}(sh|powershell)\n([\s\S]+?)^\x60{3}$/gm)];
+  assert.deepEqual(examples.map(match => match[1]), ['sh', 'powershell'],
+    'provide separate commands for Linux and Windows PowerShell');
+  const linux = examples[0][2].replace(/\\\n\s+/g, '');
+  const windows = examples[1][2];
+  assert.match(linux, /compiler="\$setup\/compiler\/bin\/zryna"/);
+  assert.match(linux, /practice_parent=\$\(mktemp -d "\$HOME\/Zryna Pilot\.XXXXXX"\)/);
+  assert.match(linux, /project="\$practice_parent\/hello"/);
+  assert.match(linux, /cd -- "\$practice_parent"/);
+  assert.match(linux, /version=\$\("\$compiler" --version\) \|\| exit "\$\?"/);
+  assert.match(linux, /"\$compiler" new "\$project" \|\| exit "\$\?"/);
+
+  assert.match(windows, /\$compiler = Join-Path \$setup 'compiler\\bin\\zryna\.exe'/);
+  assert.match(windows, /\$practiceParent = Join-Path \$HOME .*\[Guid\]::NewGuid\(\)/);
+  assert.match(windows, /\$project = Join-Path \$practiceParent 'hello'/);
+  assert.match(windows, /New-Item -ItemType Directory -Path \$practiceParent -ErrorAction Stop/);
+  assert.match(windows, /Push-Location -LiteralPath \$practiceParent -ErrorAction Stop/);
+  assert.match(windows, /finally \{\s*Pop-Location\b/);
+  assert.match(windows, /\$version = & \$compiler --version\n\s*if \(\$LASTEXITCODE -ne 0\)/);
+  assert.match(windows, /& \$compiler new \$project\n\s*if \(\$LASTEXITCODE -ne 0\)/);
+  for (const [target, name] of [['javascript', 'pilot-m1-js'], ['webassembly', 'pilot-m1-wasm']]) {
+    const invocation = `--target ${target} --export main --name ${name}`;
+    assert(linux.includes(`"$compiler" run src/main.zry --project-root "$project" ${invocation} || exit "$?"`));
+    assert.match(windows, new RegExp(
+      `& \\$compiler run src/main.zry --project-root \\$project ${invocation}\\n\\s*if \\(\\$LASTEXITCODE -ne 0\\)`,
+    ));
+  }
+}
+
 function checkPilotBoundary(pilot, setup) {
   const text = normalized(pilot);
   for (const fragment of [
@@ -73,6 +104,7 @@ function checkPilotBoundary(pilot, setup) {
     'not evidence that an external pilot or beta publication occurred',
     "does not satisfy Issue #424's external participant, clean-host, artifact identity or publication gates",
   ]) assert(text.includes(fragment), fragment);
+  checkPilotCommands(pilot);
   assert(normalized(setup).includes('**setup 0.1.0-candidate.3**'));
   assert(normalized(setup).includes('Explicit Run remains limited to scalar and M2'));
   const exercise = setup.split('## Editor exercise')[1]?.split('\n## ')[0] ?? '';
@@ -238,6 +270,9 @@ test('beta documentation regression rejects stale releases and broadened evidenc
     ['retained Windows candidate.2 invocation', 'retained Windows candidate.3 invocation'],
     ['M3 Run remains unavailable', 'M3 Run is supported'],
     ['production admission forbidden', 'production admission permitted'],
+    ['"$compiler" --version', '$compiler --version'],
+    ['run src/main.zry --project-root "$project"', 'run src/main.zry --project-root $project'],
+    ['& $compiler --version', '$compiler --version'],
   ]) {
     assert(pilot.includes(before));
     assert.throws(() => checkPilotBoundary(pilot.replace(before, after), setup));
